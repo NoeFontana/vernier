@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Project guidance for Claude Code. Domain memory lives at `~/.claude/projects/-home-dev-src-vernier/memory/`.
+Project guidance for Claude Code.
 
 ## Project shape
 
