@@ -11,6 +11,10 @@ on:
       - "**/*.md"
       - "LICENSE*"
       - ".gitignore"
+      - ".github/workflows/docs.yml"
+      - ".github/workflows/link-check.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/slow.yml"
       - ".github/workflows/wheels.yml"
 
 env:
@@ -28,14 +32,15 @@ jobs:
   lint-rust:
     name: lint (rust)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@cargo-hack
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@2c8d33a6394983aeba8b20a2a66be0f72e9a9b4c # cargo-hack
       - name: cargo fmt
         run: cargo fmt --all -- --check
       - name: cargo clippy
@@ -60,18 +65,19 @@ jobs:
       # set up here, so it runs as a final lint step rather than as its
       # own job (saves a runner cold-start per PR).
       - name: cargo deny
-        uses: EmbarkStudios/cargo-deny-action@v2
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
 
   test-rust:
     name: test (rust)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@nextest
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@6ee898e1c11a020f0f76fd2e5d76568a20635c03 # nextest
       - name: cargo nextest
-        run: cargo nextest run --workspace
+        run: cargo nextest run --profile ci --workspace
       # nextest does not run doctests; cover them in a separate step
       # so /// example blocks stay compiling. vernier-ffi excluded —
       # it's a PyO3 cdylib needing libpython at link time, unavailable
@@ -106,6 +112,7 @@ jobs:
   test-rust-cross-arch:
     name: fp-contract bit-equality (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -115,12 +122,12 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: fp-contract-${{ matrix.arch }}
-      - uses: taiki-e/install-action@nextest
+      - uses: taiki-e/install-action@6ee898e1c11a020f0f76fd2e5d76568a20635c03 # nextest
       - name: bbox IoU golden bits (release, ${{ matrix.arch }})
         run: >
           cargo nextest run --release -p vernier-core
@@ -133,12 +140,13 @@ jobs:
   docs-rust:
     name: docs (rust)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       RUSTDOCFLAGS: "-D warnings --cfg docsrs"
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # Two invocations, not one. `vernier-cli`'s binary target is named
       # `vernier` (ADR-0015) and so is the facade library (ADR-0048), so
       # documenting both in a single pass collides on
@@ -154,23 +162,44 @@ jobs:
   # Build the abi3 wheel once. Because pyo3 is pinned to abi3-py310
   # (Cargo.toml), the resulting wheel installs into Python 3.10–3.14
   # unchanged — so we don't rebuild per matrix leg.
+  msrv:
+    name: msrv (rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: read MSRV from Cargo.toml
+        id: msrv
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
+          echo "msrv=${msrv}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.msrv.outputs.msrv }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: msrv-${{ steps.msrv.outputs.msrv }}
+      - name: cargo check (MSRV)
+        run: cargo check --workspace --lib --bins --locked
+
   build-wheel:
     name: build wheel (abi3)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
       - name: install python (abi3 floor)
         run: uv python install 3.10
       - name: sync build deps
         run: uv sync --no-install-project --python 3.10
-      - name: maturin build (debug)
-        run: uv run --python 3.10 maturin build --out dist
-      - uses: actions/upload-artifact@v7
+      - name: maturin build (pyext)
+        run: uv run --no-sync --python 3.10 maturin build --profile pyext --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wheel-abi3
           path: dist/*.whl
@@ -182,9 +211,10 @@ jobs:
   lint-py:
     name: lint (python)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
       - name: install python
@@ -197,6 +227,10 @@ jobs:
         run: uv run --no-sync --python 3.13 ruff check .
       - name: ruff format check
         run: uv run --no-sync --python 3.13 ruff format --check .
+      - name: ruff check (bench/)
+        run: uv run --no-sync --python 3.13 ruff check bench/
+      - name: ruff format check (bench/)
+        run: uv run --no-sync --python 3.13 ruff format --check bench/
       - name: pyright
         run: uv run --no-sync --python 3.13 pyright
       # Quirk-survey `Wired-by` citations resolve to real names. Stdlib
@@ -204,12 +238,64 @@ jobs:
       - name: quirk citations
         run: python3 tools/check_quirk_citations.py
 
+  actionlint:
+    name: lint (workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Download actionlint
+        id: get_actionlint
+        shell: bash
+        run: bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash) 1.7.12
+      - name: Check workflow files
+        shell: bash
+        # `docs.yml` uses GitHub Actions' `concurrency.queue: max`, which actionlint 1.7.12 does not yet recognize.
+        # `release.yml` is autogenerated by cargo-dist and contains upstream shellcheck notices, so lint it with `-shellcheck=""`.
+        run: |
+          shopt -s nullglob
+          hand_written=()
+          for wf in .github/workflows/*.yml .github/workflows/*.yaml; do
+            if [[ "$wf" != ".github/workflows/release.yml" ]]; then
+              hand_written+=("$wf")
+            fi
+          done
+          "${{ steps.get_actionlint.outputs.executable }}" -color \
+            -ignore 'unexpected key "queue" for "concurrency"' \
+            "${hand_written[@]}"
+          "${{ steps.get_actionlint.outputs.executable }}" -color \
+            -shellcheck="" \
+            .github/workflows/release.yml
+
+  test-poison:
+    name: test (poison recovery)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: test-poison
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - name: install python
+        run: uv python install 3.10
+      - name: sync deps (no project)
+        run: uv sync --no-install-project --python 3.10
+      - name: build vernier-ffi with test-poison
+        run: uv run --no-sync --python 3.10 maturin develop --profile pyext --features test-poison
+      - name: pytest background worker panic
+        run: uv run --no-sync --python 3.10 pytest tests/python/background/test_background_worker_panic.py
+
   test-py:
     # The `numpy` suffix appears only on the NumPy 1 leg, so the locked
     # legs keep the `test (python X)` names the main ruleset requires.
     name: test (python ${{ matrix.python-version }}${{ matrix.numpy != 'locked' && format(', numpy {0}', matrix.numpy) || '' }})
     needs: build-wheel
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -227,15 +313,15 @@ jobs:
           - python-version: "3.10"
             numpy: "1.26.4"
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
       - name: install python
         run: uv python install ${{ matrix.python-version }}
       - name: sync test deps (no rust build)
         run: uv sync --all-extras --no-install-project --python ${{ matrix.python-version }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: wheel-abi3
           path: dist
@@ -277,13 +363,17 @@ jobs:
   ci-complete:
     name: CI complete
     if: always()
+    timeout-minutes: 5
     needs:
       - lint-rust
       - test-rust
       - test-rust-cross-arch
       - docs-rust
+      - msrv
       - build-wheel
       - lint-py
+      - actionlint
+      - test-poison
       - test-py
     runs-on: ubuntu-latest
     steps:

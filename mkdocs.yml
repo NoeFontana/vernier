@@ -6,6 +6,14 @@ strict: true
 
 docs_dir: docs
 
+validation:
+  nav:
+    omitted_files: warn
+    absolute_links: warn
+  links:
+    absolute_links: warn
+    unrecognized_links: warn
+
 # adr/, engineering/ and changelog/ are in-tree internal references; not
 # user-facing. changelog/ entries are frozen release notes written with
 # repo-root-relative links (as rendered on GitHub), which don't resolve
@@ -22,19 +30,25 @@ exclude_docs: |
 theme:
   name: material
   palette:
-    - scheme: default
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
-    - scheme: slate
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
   features:
     - navigation.tabs
     - navigation.sections
+    - navigation.top
     - toc.integrate
+    - search.highlight
+    - search.share
     - content.code.copy
+    - content.code.annotate
 
 markdown_extensions:
   - pymdownx.highlight:
@@ -71,6 +85,9 @@ plugins:
       alias_type: symlink
       canonical_version: stable
 
+watch:
+  - python/vernier
+
 nav:
   - Home: index.md
   - Benchmarks: benchmarks.md
@@ -99,6 +116,8 @@ nav:
       - Metrics inside a training loop: how-to/training-loop-metrics.md
       - Distributed evaluation: how-to/distributed-eval.md
       - Per-class metrics by manifest slice: how-to/per-class-by-slice.md
+      - Evaluate model calibration: how-to/calibration.md
+      - Slice an evaluation by scenario: how-to/scenario-slicing.md
   - Reference:
       - reference/README.md
       - Python API:
@@ -117,4 +136,5 @@ nav:
       - Three paradigms (instance/panoptic/semantic): explanation/three-paradigms.md
       - TIDE and its limits: explanation/tide-and-its-limits.md
       - LRP and its limits: explanation/lrp-and-its-limits.md
+      - Calibration and its limits: explanation/calibration-and-its-limits.md
       - Why no per-image AP: explanation/why-no-per-image-ap.md

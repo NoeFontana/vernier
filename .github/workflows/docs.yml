@@ -26,9 +26,12 @@ jobs:
   build:
     name: mkdocs build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
       - name: Install docs deps
         run: uv sync --group docs --no-install-project
       - name: Build (strict)
@@ -37,9 +40,12 @@ jobs:
   spell:
     name: codespell
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
       - name: Install docs deps
         run: uv sync --group docs --no-install-project
       - name: Spell-check user-facing docs
@@ -60,6 +66,7 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: [build, spell]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Every release fires this workflow twice — once for the
     # squash-merge push to main (`main` + `latest`) and seconds later
     # for the `v*` tag (`X.Y` + `stable`) — and both runs reach this
@@ -95,14 +102,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # mike commits to the gh-pages branch and needs to see it; the
           # default shallow checkout works because mike fetches gh-pages
           # itself, but unshallowing keeps the diff readable in the
           # workflow log.
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
       - name: Install docs deps
         run: uv sync --group docs --no-install-project
       - name: Configure git identity
@@ -124,8 +133,3 @@ jobs:
           # only update on minor releases (see runbook §5).
           minor="${version%.*}"
           uv run --group docs mike deploy --push --update-aliases "$minor" stable
-
-  # TODO(lychee): add a link-checking job once lychee is wired up.
-  # External links should run on a weekly schedule to avoid flakiness on PR
-  # timescales. Internal links are covered by mkdocs build --strict above.
-  # Suggested action: lycheeverse/lychee-action@v2
