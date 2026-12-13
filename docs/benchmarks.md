@@ -1,31 +1,27 @@
 # Benchmarks
 
-Comparison of vernier against the third-party libraries it targets parity
-against, on a single machine and a single git revision. The numbers below
-are the median total-stage wall time over the non-warmup reps recorded by
-the local bench harness ([ADR-0017](https://github.com/NoeFontana/vernier/blob/main/docs/adr/0017-local-bench-harness.md),
-extended cross-paradigm in
-[ADR-0033](https://github.com/NoeFontana/vernier/blob/main/docs/adr/0033-multi-paradigm-bench.md)).
-The IQR column reports the spread (Q3 - Q1) across the 10 measurement
-reps and the same value as a percentage of the median; release mode
-gates each cell at 5% relative IQR.
+Median end-to-end wall time (disk JSON/PNG → summary stats) on a single machine, pinned CPU budget, and release wheel profile (`opt-level=3`, `lto=thin`, `codegen-units=1`, no `target-cpu`; see [ADR-0017](https://github.com/NoeFontana/vernier/blob/main/docs/adr/0017-local-bench-harness.md) and [ADR-0033](https://github.com/NoeFontana/vernier/blob/main/docs/adr/0033-multi-paradigm-bench.md)).
 
-**Provenance** — git SHA `b7b160d56be0` · machine fingerprint `a2bed1e4a18e` · CPU AMD EPYC-Milan Processor (x86_64) · harness
-mode `release` · build profile = cargo release defaults
-(`opt-level=3`, `lto=thin`, `codegen-units=1`, no `target-cpu`). The
-release wheel on PyPI is built with the same profile — no
-benchmarking-only flags.
+## TL;DR
 
-**Baselines pinned for these numbers** — [`hotcoco==1.5.0`](https://pypi.org/project/hotcoco/1.5.0/) · [`ultrafast-pycocotools==0.1.14`](https://pypi.org/project/ultrafast-pycocotools/0.1.14/) · [`faster-coco-eval==1.8.1`](https://pypi.org/project/faster-coco-eval/1.8.1/) · [`pycocotools==2.0.11`](https://pypi.org/project/pycocotools/2.0.11/) · [`boundary-iou-api` @ `37d2558`](https://github.com/bowenc0221/boundary-iou-api/commit/37d25586a677) · [`panopticapi` @ `7bb4655`](https://github.com/cocodataset/panopticapi/commit/7bb4655548f9) · [`mmsegmentation` @ `c685fe6`](https://github.com/open-mmlab/mmsegmentation/commit/c685fe6767c4cadf6b051983ca6208f1b9d1ccb8) · [`lvis-api` @ `031ac21`](https://github.com/lvis-dataset/lvis-api/commit/031ac21f939bcb5f1ca8de2ab8704082e101ff9b). Each baseline is locked in its own uv-managed venv per ADR-0017.
+| Task | Workload | vernier (1 CPU) | vs fastest alt | vs reference | vernier (8 CPU) |
+| :--- | :--- | ---: | :--- | :--- | ---: |
+| COCO `bbox` | RF-DETR Nano (real) | `434.0 ms` | 1.25× vs ufcoco (543.2 ms) | 53.88× vs pycocotools (23.387 s) | — |
+| COCO `segm` | RF-DETR Seg-Nano (real) | `1.195 s` | 1.52× vs ufcoco (1.816 s) | 19.97× vs pycocotools (23.878 s) | — |
+| COCO `bbox` | val2017 jittered | `134.3 ms` | 1.15× vs ufcoco (154.7 ms) | 44.21× vs pycocotools (5.938 s) | `56.6 ms` (1.32× vs hotcoco) |
+| COCO `segm` | val2017 jittered | `360.3 ms` | 2.03× vs ufcoco (731.4 ms) | 19.01× vs pycocotools (6.849 s) | `101.3 ms` (2.00× vs hotcoco) |
+| COCO `boundary` | val2017 jittered | `2.678 s` | 19.94× vs faster-coco-eval (53.394 s) | 22.27× vs boundary-iou-api (59.633 s) | `602.8 ms` (28.06× vs fce) |
+| COCO `keypoints` | val2017 jittered | `97.8 ms` | 1.20× vs ufcoco (117.8 ms) | 24.21× vs pycocotools (2.367 s) | `32.3 ms` (1.34× vs hotcoco) |
+| Objects365 `bbox` | v2 val (80k imgs, 1.24M GT) | `2.530 s` | 1.29× vs ufcoco (3.261 s) | 157.32× vs pycocotools (397.987 s) | `961.6 ms` (1.45× vs hotcoco) |
+| LVIS v1 `bbox` | val jittered | `1.045 s` | 1.78× vs hotcoco (1.856 s) | 217.00× vs lvis-api (226.740 s) | — |
+| Panoptic `PQ` | val2017 | `3.679 s` | 1.92× vs hotcoco (7.066 s) | 9.61× vs panopticapi (35.353 s) | — |
+| Semantic `mIoU` | val2017 | `1.556 s` | — | 28.60× vs mmsegmentation (44.501 s) | — |
 
-For the full per-cell deep-dive (per-stage breakdown, RSS evolution,
-parity gating, narrative on what moved each round), see
-[`docs/engineering/benchmarking/`](https://github.com/NoeFontana/vernier/tree/main/docs/engineering/benchmarking).
+??? note "Provenance & pinned baselines"
 
-This page is regenerated from the harness result tree by
-`tools/render_benchmarks.py`. To refresh after a new bench run, see the
-[release runbook](https://github.com/NoeFontana/vernier/blob/main/docs/engineering/release-runbook.md)
-§0.
+    - **Run:** git SHA `b7b160d56be0` · machine fingerprint `a2bed1e4a18e` · CPU AMD EPYC-Milan Processor (x86_64) · harness mode `release` · profile `opt-level=3`, `lto=thin`, `codegen-units=1`, no `target-cpu`
+    - **Baselines pinned for these numbers** — [`hotcoco==1.5.0`](https://pypi.org/project/hotcoco/1.5.0/) · [`ultrafast-pycocotools==0.1.14`](https://pypi.org/project/ultrafast-pycocotools/0.1.14/) · [`faster-coco-eval==1.8.1`](https://pypi.org/project/faster-coco-eval/1.8.1/) · [`pycocotools==2.0.11`](https://pypi.org/project/pycocotools/2.0.11/) · [`boundary-iou-api` @ `37d2558`](https://github.com/bowenc0221/boundary-iou-api/commit/37d25586a677) · [`panopticapi` @ `7bb4655`](https://github.com/cocodataset/panopticapi/commit/7bb4655548f9) · [`mmsegmentation` @ `c685fe6`](https://github.com/open-mmlab/mmsegmentation/commit/c685fe6767c4cadf6b051983ca6208f1b9d1ccb8) · [`lvis-api` @ `031ac21`](https://github.com/lvis-dataset/lvis-api/commit/031ac21f939bcb5f1ca8de2ab8704082e101ff9b). Each baseline is locked in its own uv-managed venv per ADR-0017.
+    - **Full breakdown & refresh:** [`docs/engineering/benchmarking/`](https://github.com/NoeFontana/vernier/tree/main/docs/engineering/benchmarking) · [release runbook §0](https://github.com/NoeFontana/vernier/blob/main/docs/engineering/release-runbook.md) (`tools/render_benchmarks.py`)
 
 ## Instance — bbox / segm / boundary / keypoints (AP)
 
@@ -251,39 +247,10 @@ This page is regenerated from the harness result tree by
 
 *Cells marked ` *` next to their IQR exceeded the release-mode 5% relative-IQR gate. Median still reported; treat the gap to the next impl as the load-bearing signal rather than the precise ratio.*
 
-## Methodology in one paragraph
+## Methodology
 
-Every cell runs in its own subprocess with its own uv-managed venv (one
-per impl), so a single Python process never has competing
-pycocotools-flavored packages on its `sys.path`. The harness records
-`(load, evaluate, accumulate, summarize, total)` wall_ns per stage,
-discards the warmup reps, and reports the median total plus the
-inter-quartile range (IQR = Q3 - Q1, with the relative spread shown as
-a percentage of the median). The timed span is the same for every impl:
-annotation files on disk → summary stats, including JSON parsing and
-index building, excluding interpreter start-up and imports. Per-stage
-splits are *not* comparable across impls (vernier parses JSON inside
-`evaluate`; the pycocotools-shaped libraries parse in `load`), so only
-the total is reported. Instance and LVIS cells run under an enforced
-CPU budget: every runner process is pinned (CPU affinity, one logical
-CPU per physical core before SMT siblings) to 1 CPU for the headline
-tables and `N` CPUs for `nt=N` cells, and the budget is also passed to
-each library's own thread knob (vernier `num_threads`, hotcoco and
-ufcoco `RAYON_NUM_THREADS`, faster-coco-eval `rle_iou_max_workers` /
-`boundary_cpu_count`). The CPU/wall column is process CPU time over
-wall time — ~1.00 means the impl used one core; anything well below
-the budget means it spent wall time waiting rather than computing.
-Memory is reported two ways. Peak RSS is the exact resident-memory
-high-water mark over the timed stages (the kernel's `VmHWM`, reset
-through `/proc/self/clear_refs` at every stage start, max across
-stages and reps); it includes the interpreter and the library's
-imports. eval Δ RSS is the median across reps of that peak minus RSS
-just before the first stage: the memory the evaluation itself needed,
-input parsing included.
-Release mode (N=10 + 2 warmup) gates each impl on relative IQR ≤ 5%;
-cells where the gate failed are marked with
-` *` next to their IQR value — the median is still the best estimator,
-just with a wider confidence band than the gate accepts. Parity is a
-side effect of every timing run — the bit-equal tier (vs pycocotools)
-and the float-tolerance tier (vs faster-coco-eval and hotcoco) where
-applicable; a failed tier writes a divergence report next to the cell.
+- **Isolation:** Each implementation runs in its own subprocess and uv-managed venv so competing `pycocotools` forks never share `sys.path`.
+- **Timed span:** Annotation load through `summarize()` (disk files → summary stats, excluding Python startup and imports); only totals are compared because stage boundaries differ across libraries.
+- **CPU budget:** Instance and LVIS runners pin process affinity to physical cores (`1` CPU for headline tables, `N` for `nt=N`) and pass the same cap to each library's thread knob (`num_threads`, `RAYON_NUM_THREADS`, `rle_iou_max_workers` / `boundary_cpu_count`). `CPU/wall` ~1.00 indicates single-core saturation.
+- **Memory:** `peak RSS` is process high-water mark (`VmHWM`, reset via `/proc/self/clear_refs` per stage); `eval Δ RSS` subtracts pre-eval baseline RSS.
+- **Statistical gate & parity:** Release mode runs 2 warmup + 10 timed reps (gate: relative IQR ≤ 5%; `*` flags wider spread). Every run asserts bit-equal (`pycocotools`) or float-tolerance parity.

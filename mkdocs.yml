@@ -43,6 +43,7 @@ theme:
   features:
     - navigation.tabs
     - navigation.sections
+    - navigation.indexes
     - navigation.top
     - toc.integrate
     - search.highlight
@@ -51,12 +52,16 @@ theme:
     - content.code.annotate
 
 markdown_extensions:
+  - admonition
+  - pymdownx.details
   - pymdownx.highlight:
       anchor_linenums: true
       line_spans: __span
       pygments_lang_class: true
   - pymdownx.inlinehilite
   - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
 
 plugins:
   - search
@@ -90,34 +95,35 @@ watch:
 
 nav:
   - Home: index.md
-  - Benchmarks: benchmarks.md
-  - Comparison: comparison.md
   - Tutorials:
       - tutorials/README.md
       - Your first evaluation: tutorials/first-evaluation.md
       - Debugging with TIDE: tutorials/debugging-with-tide.md
-  - Migrate:
-      - migrate/README.md
-      - From pycocotools: migrate/from-pycocotools.md
-      - From faster-coco-eval: migrate/from-faster-coco-eval.md
-      - From lvis-api: migrate/from-lvis-api.md
-      - From mmsegmentation: migrate/from-mmsegmentation.md
-      - From panopticapi: migrate/from-panopticapi.md
   - How-to:
       - how-to/README.md
-      - Configure the evaluator: how-to/configure-evaluator.md
-      - Custom evaluation grids: how-to/custom-evaluation-grids.md
-      - Evaluate with the CLI: how-to/cli-eval.md
-      - Inspect result tables: how-to/result-tables.md
-      - Evaluate with boundary IoU: how-to/boundary-iou.md
-      - Evaluate keypoints with OKS: how-to/keypoints-oks.md
-      - Evaluate on a background thread: how-to/background-evaluator.md
-      - Ingest detection arrays: how-to/array-ingest.md
-      - Metrics inside a training loop: how-to/training-loop-metrics.md
-      - Distributed evaluation: how-to/distributed-eval.md
-      - Per-class metrics by manifest slice: how-to/per-class-by-slice.md
-      - Evaluate model calibration: how-to/calibration.md
-      - Slice an evaluation by scenario: how-to/scenario-slicing.md
+      - Core evaluation:
+          - Configure the evaluator: how-to/configure-evaluator.md
+          - Custom evaluation grids: how-to/custom-evaluation-grids.md
+          - Evaluate with boundary IoU: how-to/boundary-iou.md
+          - Evaluate keypoints with OKS: how-to/keypoints-oks.md
+          - Ingest detection arrays: how-to/array-ingest.md
+      - Training loops & scale:
+          - Metrics inside a training loop: how-to/training-loop-metrics.md
+          - Evaluate on a background thread: how-to/background-evaluator.md
+          - Distributed evaluation: how-to/distributed-eval.md
+          - Evaluate with the CLI: how-to/cli-eval.md
+      - Diagnostics & slicing:
+          - Inspect result tables: how-to/result-tables.md
+          - Evaluate model calibration: how-to/calibration.md
+          - Slice an evaluation by scenario: how-to/scenario-slicing.md
+          - Per-class metrics by manifest slice: how-to/per-class-by-slice.md
+  - Explanation:
+      - explanation/README.md
+      - Three paradigms (instance/panoptic/semantic): explanation/three-paradigms.md
+      - TIDE and its limits: explanation/tide-and-its-limits.md
+      - LRP and its limits: explanation/lrp-and-its-limits.md
+      - Calibration and its limits: explanation/calibration-and-its-limits.md
+      - Why no per-image AP: explanation/why-no-per-image-ap.md
   - Reference:
       - reference/README.md
       - Python API:
@@ -131,10 +137,12 @@ nav:
       - Aggregate output schema: reference/aggregate-schema.md
       - COCO summary stats: reference/coco-summary-stats.md
       - Errors: reference/errors.md
-  - Explanation:
-      - explanation/README.md
-      - Three paradigms (instance/panoptic/semantic): explanation/three-paradigms.md
-      - TIDE and its limits: explanation/tide-and-its-limits.md
-      - LRP and its limits: explanation/lrp-and-its-limits.md
-      - Calibration and its limits: explanation/calibration-and-its-limits.md
-      - Why no per-image AP: explanation/why-no-per-image-ap.md
+  - Migrate:
+      - migrate/README.md
+      - From pycocotools: migrate/from-pycocotools.md
+      - From faster-coco-eval: migrate/from-faster-coco-eval.md
+      - From lvis-api: migrate/from-lvis-api.md
+      - From mmsegmentation: migrate/from-mmsegmentation.md
+      - From panopticapi: migrate/from-panopticapi.md
+  - Benchmarks: benchmarks.md
+  - Comparison: comparison.md
