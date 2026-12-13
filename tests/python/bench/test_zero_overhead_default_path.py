@@ -154,10 +154,10 @@ from vernier._core import (
 from vernier.instance import Evaluator
 
 
-# 16 images x 4 categories — heavy enough for the timer to see the
-# Python wrapper overhead, light enough not to slow CI.
+# 48 images x 4 categories — heavy enough for optimized `pyext` wheels to clear
+# `_MIN_BASELINE_NS` (100 us) on fast CI runners, light enough not to slow CI.
 def _build_workload() -> tuple[bytes, bytes]:
-    images = [{"id": i, "width": 200, "height": 200} for i in range(1, 17)]
+    images = [{"id": i, "width": 200, "height": 200} for i in range(1, 49)]
     annotations = []
     detections = []
     aid = 1
@@ -512,23 +512,22 @@ def test_gate_detects_a_doubled_wrapper() -> None:
 
 
 def _build_panoptic_workload() -> tuple[vp.Dataset, vp.Predictions, str]:
-    """12-image panoptic workload, 128x128 per image with two segments
+    """24-image panoptic workload, 256x256 per image with two segments
     each.
 
-    Sized so the direct FFI lands around 200 us on a dev box. The old
-    8x32x32 fixture ran in ~18 us, where the wrapper's fixed ~1 us of
-    Python is 5% of the baseline all by itself — the ratio gate could
-    not have passed on merit, and only ever "passed" by xfailing under
-    ``_MIN_BASELINE_NS``.
+    Sized for optimized (``pyext`` / release) builds with the run-by-run
+    panoptic fast path so direct FFI comfortably clears ``_MIN_BASELINE_NS``
+    (100 us) on fast CI runners. The old 12x128x128 fixture dropped to
+    ~78-93 us on ``--profile pyext``, tripping the minimum-baseline floor.
     """
     label_maps_gt: dict[int, np.ndarray] = {}
     label_maps_dt: dict[int, np.ndarray] = {}
     segs_gt: dict[str, list[dict]] = {}
     segs_dt: dict[str, list[dict]] = {}
-    side = 128
+    side = 256
     half = side // 2
     area = half * side
-    for img_id in range(1, 13):
+    for img_id in range(1, 25):
         gt = np.zeros((side, side), dtype=np.uint32)
         gt[:, :half] = 1
         gt[:, half:] = 2
