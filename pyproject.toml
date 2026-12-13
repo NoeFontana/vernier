@@ -7,7 +7,7 @@ build-backend = "maturin"
 # ---------------------------------------------------------------------------
 [project]
 name = "vernier"
-version = "0.6.1"
+version = "0.6.2"
 description = "High-performance, parity-preserving COCO-style evaluation"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -379,3 +379,10 @@ markers = [
     "real_models: real-model validation harness (rfdetr + Hugging Face SOTA cells: DETR-R50, Mask2Former panoptic + ADE-semantic). Heavy, opt-in only. Co-marked `slow` so CI's PR-time `-m 'not slow'` filter excludes them by NAME — env-state gating (cache provisioning, pin SHAs) is defence-in-depth, not the load-bearing skip. Skipped on default CI; runs under `slow.yml` (no marker filter) and locally when the cache + pinned revisions are present.",
     "tripwire: sanity gates against vendored first-party references (e.g., kemaloksuz/LRP-Error). Not a parity contract — when a tripwire fires, investigate manually; do not auto-resolve.",
 ]
+
+# ---------------------------------------------------------------------------
+# Codespell
+# ---------------------------------------------------------------------------
+[tool.codespell]
+# `Paeth` is Alan Paeth's PNG filter (cited in frozen 0.6.1 changelog notes).
+ignore-words-list = "paeth"
