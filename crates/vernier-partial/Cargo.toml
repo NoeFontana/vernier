@@ -26,9 +26,6 @@ rkyv.workspace = true
 # Wire footer. CRC32 (IEEE) catches transport corruption and truncation
 # that rkyv's archive validator does not catch cleanly.
 crc32fast.workspace = true
-# Re-exported as part of the public surface so paradigm crates can
-# build dataset / params hashes without taking blake3 directly.
-blake3.workspace = true
 
 [dev-dependencies]
 proptest = { workspace = true }
