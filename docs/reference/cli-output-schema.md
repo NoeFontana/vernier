@@ -265,8 +265,8 @@ ADR-0046 (with ADR-0043 / ADR-0044 / ADR-0045 for the LRP semantics) extends the
 | `iou_type`    | string                     | As v1.                                                                                                                |
 | `parity_mode` | string                     | As v1.                                                                                                                |
 | `use_cats`    | boolean                    | As v1.                                                                                                                |
-| `overall`     | [`LrpOverall` object](#lrp-overall-subfields) | The un-partitioned LRP block. Bit-identical to a single `optimal_lrp_*` call over the same `(GT, DT)`. |
-| `slices`      | array of [`LrpSlice` objects](#lrp-slices-subfields) | One entry per partition slice, in the same canonical order as the AP v2 envelope.            |
+| `overall`     | [`LrpOverall` object](#lrpoverall-subfields) | The un-partitioned LRP block. Bit-identical to a single `optimal_lrp_*` call over the same `(GT, DT)`. |
+| `slices`      | array of [`LrpSlice` objects](#lrpslice-subfields) | One entry per partition slice, in the same canonical order as the AP v2 envelope.            |
 
 Note: the LRP envelope does **not** carry the AP `max_dets` top-level field. LRP runs at a single `max_dets_per_image` rung (the top of the resolved ladder); the value is implicit in the kernel-canonical defaults and is recorded inside the resolved `config` for documentation rather than as a wire-level array.
 

@@ -20,8 +20,7 @@ top-level module.
 - [`vernier.adapters`](python/adapters.md) — drop-in shims (currently
   the pycocotools `COCOeval` adapter).
 
-A per-crate Rust API index lands in a follow-up; until then the canonical
-Rust reference is [docs.rs](https://docs.rs/vernier-core).
+The canonical Rust reference lives on [docs.rs](https://docs.rs/vernier) (plus leaf crates `vernier-{core,mask,panoptic,semantic,partial}`).
 
 ## Schemas and stat definitions
 
@@ -36,3 +35,4 @@ Rust reference is [docs.rs](https://docs.rs/vernier-core).
 - [`vernier aggregate --emit json` output schema](aggregate-schema.md) —
   the `aggregate_version: "1"` fan-in document with mPC / rPC
   columns.
+- [Error reference](errors.md) — structured error codes, validation failures, and strict/corrected diagnostics.

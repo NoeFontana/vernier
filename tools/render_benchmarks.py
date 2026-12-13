@@ -92,6 +92,68 @@ PARADIGM_TITLE = {
 # Iteration order for the rendered document.
 PARADIGM_RENDER_ORDER: tuple[str, ...] = ("instance", "panoptic", "semantic", "lvis")
 
+# Upstream reference implementations per (paradigm, iou) used to separate
+# "fastest alt" from "reference" in the TL;DR summary table.
+_REFERENCE_IMPL_BY_TASK: dict[tuple[str, str], str] = {
+    ("instance", "bbox"): "pycocotools",
+    ("instance", "segm"): "pycocotools",
+    ("instance", "keypoints"): "pycocotools",
+    ("instance", "boundary"): "boundary-iou-api",
+    ("lvis", "bbox"): "lvis-api",
+    ("panoptic", "pq"): "panopticapi",
+    ("semantic", "miou"): "mmsegmentation",
+}
+
+# Headline rows for the top-level TL;DR table in docs/benchmarks.md:
+# (task_label, workload_label, paradigm, workload_id, iou, supports_t8).
+_TLDR_SPECS: tuple[tuple[str, str, str, str, str, bool], ...] = (
+    (
+        "COCO `bbox`",
+        "RF-DETR Nano (real)",
+        "instance",
+        "coco_val2017_rfdetr_nano_v1.6.5.post0",
+        "bbox",
+        False,
+    ),
+    (
+        "COCO `segm`",
+        "RF-DETR Seg-Nano (real)",
+        "instance",
+        "coco_val2017_rfdetr_segnano_v1.6.5.post0",
+        "segm",
+        False,
+    ),
+    ("COCO `bbox`", "val2017 jittered", "instance", "coco_val2017_jittered_seed0", "bbox", True),
+    ("COCO `segm`", "val2017 jittered", "instance", "coco_val2017_jittered_seed0", "segm", True),
+    (
+        "COCO `boundary`",
+        "val2017 jittered",
+        "instance",
+        "coco_val2017_jittered_seed0",
+        "boundary",
+        True,
+    ),
+    (
+        "COCO `keypoints`",
+        "val2017 jittered",
+        "instance",
+        "coco_val2017_keypoints_jittered_seed0",
+        "keypoints",
+        True,
+    ),
+    (
+        "Objects365 `bbox`",
+        "v2 val (80k imgs, 1.24M GT)",
+        "instance",
+        "objects365_val_jittered_seed0",
+        "bbox",
+        True,
+    ),
+    ("LVIS v1 `bbox`", "val jittered", "lvis", "lvis_v1_val_jittered_seed0", "bbox", False),
+    ("Panoptic `PQ`", "val2017", "panoptic", "coco_panoptic_val2017_perfect", "pq", False),
+    ("Semantic `mIoU`", "val2017", "semantic", "coco_val2017_semantic_perfect", "miou", False),
+)
+
 
 @dataclass(frozen=True)
 class CellKey:
@@ -626,6 +688,81 @@ def _cpu_provenance(cpu_model: str | None, cpu_arch: str | None) -> str:
     return f" · CPU {cpu_model or cpu_arch}"
 
 
+def render_tldr_section(cells: dict[CellKey, CellStats]) -> str:
+    """Render the compact TL;DR summary table at the top of docs/benchmarks.md."""
+    rows: list[str] = []
+    for task_label, wl_label, paradigm, workload, iou, has_t8 in _TLDR_SPECS:
+        base = vernier_baseline_for(cells, paradigm, workload, iou)
+        if base is None:
+            continue
+        matching = {
+            k.impl: v
+            for k, v in cells.items()
+            if k.paradigm == paradigm and k.workload == workload and k.iou == iou
+        }
+        ref_impl = _REFERENCE_IMPL_BY_TASK.get((paradigm, iou))
+        ref_col = "—"
+        if ref_impl and ref_impl in matching:
+            ref_stats = matching[ref_impl]
+            ref_col = (
+                f"{format_speedup(ref_stats.median_ns / base.median_ns)} vs "
+                f"{IMPL_LABELS.get(ref_impl, ref_impl)} ({format_ns(ref_stats.median_ns)})"
+            )
+        alts = {
+            IMPL_LABELS.get(i, i): st
+            for i, st in matching.items()
+            if not is_vernier(i) and i != ref_impl
+        }
+        alt_col = "—"
+        if alts:
+            best_label, best_stats = min(alts.items(), key=lambda kv: kv[1].median_ns)
+            alt_col = (
+                f"{format_speedup(best_stats.median_ns / base.median_ns)} vs "
+                f"{best_label} ({format_ns(best_stats.median_ns)})"
+            )
+
+        t8_col = "—"
+        if has_t8:
+            t8_workload = f"{workload}_t8"
+            t8_base = vernier_baseline_for(cells, paradigm, t8_workload, iou)
+            if t8_base is not None:
+                t8_alts = {
+                    IMPL_LABELS.get(i, i): st
+                    for k, st in cells.items()
+                    for i in (k.impl,)
+                    if k.paradigm == paradigm
+                    and k.workload == t8_workload
+                    and k.iou == iou
+                    and not is_vernier(i)
+                }
+                if t8_alts:
+                    t8_best_label, t8_best_stats = min(
+                        t8_alts.items(), key=lambda kv: kv[1].median_ns
+                    )
+                    short_label = "fce" if t8_best_label == "faster-coco-eval" else t8_best_label
+                    t8_col = (
+                        f"`{format_ns(t8_base.median_ns)}` "
+                        f"({format_speedup(t8_best_stats.median_ns / t8_base.median_ns)} "
+                        f"vs {short_label})"
+                    )
+                else:
+                    t8_col = f"`{format_ns(t8_base.median_ns)}`"
+
+        rows.append(
+            f"| {task_label} | {wl_label} | `{format_ns(base.median_ns)}` "
+            f"| {alt_col} | {ref_col} | {t8_col} |"
+        )
+    if not rows:
+        return ""
+    header = [
+        "## TL;DR",
+        "",
+        "| Task | Workload | vernier (1 CPU) | vs fastest alt | vs reference | vernier (8 CPU) |",
+        "| :--- | :--- | ---: | :--- | :--- | ---: |",
+    ]
+    return "\n".join([*header, *rows])
+
+
 def render_document(
     sha: str,
     mfp: str,
@@ -639,7 +776,7 @@ def render_document(
         sys.exit("error: no usable cells in the selected SHA/mfp")
 
     baselines_block = render_baselines_block(impl_versions)
-    baselines_section = ("\n\n" + baselines_block) if baselines_block else ""
+    baselines_line = f"\n    - {baselines_block}" if baselines_block else ""
     cpu_clause = _cpu_provenance(cpu_model, cpu_arch)
     has_iqr_failures = any(stats.iqr_gate_passed is False for stats in cells.values())
 
@@ -664,34 +801,30 @@ def render_document(
             f"check allows.)"
         )
 
-    header = f"""# Benchmarks
+    tldr = render_tldr_section(cells)
+    tldr_block = f"{tldr}\n\n" if tldr else ""
 
-Comparison of vernier against the third-party libraries it targets parity
-against, on a single machine and a single git revision. The numbers below
-are the median total-stage wall time over the non-warmup reps recorded by
-the local bench harness ([ADR-0017](https://github.com/NoeFontana/vernier/blob/main/docs/adr/0017-local-bench-harness.md),
-extended cross-paradigm in
-[ADR-0033](https://github.com/NoeFontana/vernier/blob/main/docs/adr/0033-multi-paradigm-bench.md)).
-The IQR column reports the spread (Q3 - Q1) across the 10 measurement
-reps and the same value as a percentage of the median; release mode
-gates each cell at 5% relative IQR.
-
-**Provenance** — git SHA `{sha}` · machine fingerprint `{mfp}`{cpu_clause} · harness
-mode `{harness_mode}` · build profile = cargo release defaults
-(`opt-level=3`, `lto=thin`, `codegen-units=1`, no `target-cpu`). The
-release wheel on PyPI is built with the same profile — no
-benchmarking-only flags.{baselines_section}
-
-For the full per-cell deep-dive (per-stage breakdown, RSS evolution,
-parity gating, narrative on what moved each round), see
-[`docs/engineering/benchmarking/`](https://github.com/NoeFontana/vernier/tree/main/docs/engineering/benchmarking).
-
-This page is regenerated from the harness result tree by
-`tools/render_benchmarks.py`. To refresh after a new bench run, see the
-[release runbook](https://github.com/NoeFontana/vernier/blob/main/docs/engineering/release-runbook.md)
-§0.
-
-"""
+    header = (
+        "# Benchmarks\n\n"
+        "Median end-to-end wall time (disk JSON/PNG → summary stats) on a single "
+        "machine, pinned CPU budget, and release wheel profile (`opt-level=3`, "
+        "`lto=thin`, `codegen-units=1`, no `target-cpu`; see "
+        "[ADR-0017](https://github.com/NoeFontana/vernier/blob/main/docs/adr/"
+        "0017-local-bench-harness.md) and "
+        "[ADR-0033](https://github.com/NoeFontana/vernier/blob/main/docs/adr/"
+        "0033-multi-paradigm-bench.md)).\n\n"
+        f"{tldr_block}"
+        '??? note "Provenance & pinned baselines"\n\n'
+        f"    - **Run:** git SHA `{sha}` · machine fingerprint `{mfp}`"
+        f"{cpu_clause} · harness mode `{harness_mode}` · profile "
+        "`opt-level=3`, `lto=thin`, `codegen-units=1`, no `target-cpu`"
+        f"{baselines_line}\n"
+        "    - **Full breakdown & refresh:** [`docs/engineering/benchmarking/`]"
+        "(https://github.com/NoeFontana/vernier/tree/main/docs/engineering/"
+        "benchmarking) · [release runbook §0](https://github.com/NoeFontana/"
+        "vernier/blob/main/docs/engineering/release-runbook.md) "
+        "(`tools/render_benchmarks.py`)\n\n"
+    )
     sections = []
     for paradigm in PARADIGM_RENDER_ORDER:
         section = render_paradigm_section(cells, paradigm, harness_mode)
@@ -701,43 +834,26 @@ This page is regenerated from the harness result tree by
     if scaling:
         sections.append(scaling)
 
-    methodology = """## Methodology in one paragraph
-
-Every cell runs in its own subprocess with its own uv-managed venv (one
-per impl), so a single Python process never has competing
-pycocotools-flavored packages on its `sys.path`. The harness records
-`(load, evaluate, accumulate, summarize, total)` wall_ns per stage,
-discards the warmup reps, and reports the median total plus the
-inter-quartile range (IQR = Q3 - Q1, with the relative spread shown as
-a percentage of the median). The timed span is the same for every impl:
-annotation files on disk → summary stats, including JSON parsing and
-index building, excluding interpreter start-up and imports. Per-stage
-splits are *not* comparable across impls (vernier parses JSON inside
-`evaluate`; the pycocotools-shaped libraries parse in `load`), so only
-the total is reported. Instance and LVIS cells run under an enforced
-CPU budget: every runner process is pinned (CPU affinity, one logical
-CPU per physical core before SMT siblings) to 1 CPU for the headline
-tables and `N` CPUs for `nt=N` cells, and the budget is also passed to
-each library's own thread knob (vernier `num_threads`, hotcoco and
-ufcoco `RAYON_NUM_THREADS`, faster-coco-eval `rle_iou_max_workers` /
-`boundary_cpu_count`). The CPU/wall column is process CPU time over
-wall time — ~1.00 means the impl used one core; anything well below
-the budget means it spent wall time waiting rather than computing.
-Memory is reported two ways. Peak RSS is the exact resident-memory
-high-water mark over the timed stages (the kernel's `VmHWM`, reset
-through `/proc/self/clear_refs` at every stage start, max across
-stages and reps); it includes the interpreter and the library's
-imports. eval Δ RSS is the median across reps of that peak minus RSS
-just before the first stage: the memory the evaluation itself needed,
-input parsing included.
-Release mode (N=10 + 2 warmup) gates each impl on relative IQR ≤ 5%;
-cells where the gate failed are marked with
-` *` next to their IQR value — the median is still the best estimator,
-just with a wider confidence band than the gate accepts. Parity is a
-side effect of every timing run — the bit-equal tier (vs pycocotools)
-and the float-tolerance tier (vs faster-coco-eval and hotcoco) where
-applicable; a failed tier writes a divergence report next to the cell.
-"""
+    methodology = (
+        "## Methodology\n\n"
+        "- **Isolation:** Each implementation runs in its own subprocess and "
+        "uv-managed venv so competing `pycocotools` forks never share "
+        "`sys.path`.\n"
+        "- **Timed span:** Annotation load through `summarize()` (disk files → "
+        "summary stats, excluding Python startup and imports); only totals are "
+        "compared because stage boundaries differ across libraries.\n"
+        "- **CPU budget:** Instance and LVIS runners pin process affinity to "
+        "physical cores (`1` CPU for headline tables, `N` for `nt=N`) and pass "
+        "the same cap to each library's thread knob (`num_threads`, "
+        "`RAYON_NUM_THREADS`, `rle_iou_max_workers` / `boundary_cpu_count`). "
+        "`CPU/wall` ~1.00 indicates single-core saturation.\n"
+        "- **Memory:** `peak RSS` is process high-water mark (`VmHWM`, reset "
+        "via `/proc/self/clear_refs` per stage); `eval Δ RSS` subtracts "
+        "pre-eval baseline RSS.\n"
+        "- **Statistical gate & parity:** Release mode runs 2 warmup + 10 "
+        "timed reps (gate: relative IQR ≤ 5%; `*` flags wider spread). Every "
+        "run asserts bit-equal (`pycocotools`) or float-tolerance parity.\n"
+    )
 
     iqr_footnote = ""
     if has_iqr_failures:
