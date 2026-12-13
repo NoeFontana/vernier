@@ -78,7 +78,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#debugging-detection-failures-with-tide" class="md-skip">
+        <a href="#debugging-map-drops-with-tide" class="md-skip">
           Skip to content
         </a>
       
@@ -636,10 +636,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#quick-start" class="md-nav__link">
+  <a href="#1-run-a-minimal-example" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Quick start
+        1. Run a minimal example
       
     </span>
   </a>
@@ -647,10 +647,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#reading-the-report" class="md-nav__link">
+  <a href="#2-read-the-report" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reading the report
+        2. Read the report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-run-on-coco-files-and-drill-down" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Run on COCO files and drill down
       
     </span>
   </a>
@@ -680,32 +691,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#performance-note" class="md-nav__link">
+  <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Performance note
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#sibling-capability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Sibling capability
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#see-also" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        See also
+        Next steps
       
     </span>
   </a>
@@ -2344,193 +2333,194 @@
   
 
 
-<h1 id="debugging-detection-failures-with-tide">Debugging detection failures with TIDE</h1>
-<p>When a model's mAP drops five points after retraining, the headline
-number tells you something is wrong but not what. TIDE — Toolbox for
-Identifying Detection Errors, <a href="https://arxiv.org/abs/2008.08115">Bolya et al. 2020</a>
-— answers the second question. It splits the gap between the model's
-measured mAP and the perfect-mAP upper bound into six interpretable
-bins and reports how many points each bin is costing. A regression
-that shows up as <code>Bkg=+3.0, Loc=+0.5</code> is a different bug than one that
-shows up as <code>Loc=+3.5</code>, and the fix lives in a different layer of the
-pipeline. TIDE is what tells you which.</p>
-<p>This tutorial walks through <code>vernier.instance.error_decomposition</code>
-end-to-end: the call shape, what each bin means, how to choose
-thresholds, and where TIDE stops being the right tool.</p>
-<h2 id="quick-start">Quick start</h2>
-<p>The <code>tests/python/oracle/tide/fixtures/all_loc/</code> fixture is a
-synthetic single-image case engineered so every detection is a
-localization error: one ground truth at <code>[0, 0, 100, 100]</code>, one
-detection at <code>[0, 0, 80, 50]</code> — same class, IoU low enough to miss
-the match threshold but high enough to clear the background cutoff.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">vernier.instance</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bbox</span><span class="p">,</span> <span class="n">error_decomposition</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">fixture</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;tests/python/oracle/tide/fixtures/all_loc&quot;</span><span class="p">)</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">gt_bytes</span> <span class="o">=</span> <span class="p">(</span><span class="n">fixture</span> <span class="o">/</span> <span class="s2">&quot;gt.json&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">dt_bytes</span> <span class="o">=</span> <span class="p">(</span><span class="n">fixture</span> <span class="o">/</span> <span class="s2">&quot;dt.json&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">report</span> <span class="o">=</span> <span class="n">error_decomposition</span><span class="p">(</span><span class="n">gt_bytes</span><span class="p">,</span> <span class="n">dt_bytes</span><span class="p">,</span> <span class="n">iou</span><span class="o">=</span><span class="n">Bbox</span><span class="p">())</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">baseline_map</span><span class="p">)</span>  <span class="c1"># 0.0</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">delta</span><span class="p">)</span>  <span class="c1"># {&#39;cls&#39;: 0.0, &#39;loc&#39;: 0.999..., &#39;both&#39;: 0.0,</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="c1">#  &#39;dupe&#39;: 0.0, &#39;bkg&#39;: 0.0, &#39;missed&#39;: 0.0}</span>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">delta_all_fp_removed</span><span class="p">)</span>  <span class="c1"># 0.0</span>
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">config</span><span class="p">)</span>  <span class="c1"># TideConfig(t_f=0.5, t_b=0.1, kernel=&#39;bbox&#39;)</span>
+<h1 id="debugging-map-drops-with-tide">Debugging mAP drops with TIDE</h1>
+<p><code>Evaluator.evaluate</code> tells you <em>how much</em> mAP moved; <code>vernier.instance.error_decomposition</code> implements TIDE (Bolya et al., 2020) to tell you <em>why</em>. It decomposes the COCO <code>AP@[.50:.95]</code> gap into six mutually exclusive error bins (<code>cls</code>, <code>loc</code>, <code>both</code>, <code>dupe</code>, <code>bkg</code>, <code>missed</code>), each reported as the ΔmAP your model would gain if that error type were fixed.</p>
+<p><strong>Prerequisites:</strong> <code>pip install vernier</code></p>
+<h2 id="1-run-a-minimal-example">1. Run a minimal example</h2>
+<p>This self-contained script builds one 200×200 image with four ground-truth objects (<code>cat #1</code>, <code>cat #2</code>, <code>dog #1</code>, <code>dog #2</code>) and four detections that introduce one background false positive, one localization error, one classification error, and one missed object:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">vernier.instance</span><span class="w"> </span><span class="kn">import</span> <span class="n">error_decomposition</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">gt</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="p">{</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>        <span class="s2">&quot;images&quot;</span><span class="p">:</span> <span class="p">[{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;width&quot;</span><span class="p">:</span> <span class="mi">200</span><span class="p">,</span> <span class="s2">&quot;height&quot;</span><span class="p">:</span> <span class="mi">200</span><span class="p">}],</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>        <span class="s2">&quot;categories&quot;</span><span class="p">:</span> <span class="p">[{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;cat&quot;</span><span class="p">},</span> <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;dog&quot;</span><span class="p">}],</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>        <span class="s2">&quot;annotations&quot;</span><span class="p">:</span> <span class="p">[</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;area&quot;</span><span class="p">:</span> <span class="mi">400</span><span class="p">},</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">40</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;area&quot;</span><span class="p">:</span> <span class="mi">400</span><span class="p">},</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">80</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;area&quot;</span><span class="p">:</span> <span class="mi">400</span><span class="p">},</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">120</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;area&quot;</span><span class="p">:</span> <span class="mi">400</span><span class="p">},</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>        <span class="p">],</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="p">}</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="n">dt</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="p">[</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>        <span class="c1"># High-score background FP on cat ranked above the real cat TP</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>        <span class="p">{</span><span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">150</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;score&quot;</span><span class="p">:</span> <span class="mf">0.98</span><span class="p">},</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>        <span class="c1"># True positive on cat #1</span>
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>        <span class="p">{</span><span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;score&quot;</span><span class="p">:</span> <span class="mf">0.95</span><span class="p">},</span>
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>        <span class="c1"># Localization error on cat #2 (shifted 10px -&gt; IoU = 1/3, in [t_b, t_f))</span>
+</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>        <span class="p">{</span><span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">50</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;score&quot;</span><span class="p">:</span> <span class="mf">0.85</span><span class="p">},</span>
+</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>        <span class="c1"># Classification error: predicts cat on dog #1 (IoU = 1.0, wrong class)</span>
+</span><span id="__span-0-26"><a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>        <span class="p">{</span><span class="s2">&quot;image_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;category_id&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;bbox&quot;</span><span class="p">:</span> <span class="p">[</span><span class="mi">80</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s2">&quot;score&quot;</span><span class="p">:</span> <span class="mf">0.80</span><span class="p">},</span>
+</span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>        <span class="c1"># dog #2 has no detection -&gt; missed</span>
+</span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="p">]</span>
+</span><span id="__span-0-29"><a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
+</span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>
+</span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a><span class="n">report</span> <span class="o">=</span> <span class="n">error_decomposition</span><span class="p">(</span><span class="n">gt</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;baseline_map: </span><span class="si">{</span><span class="n">report</span><span class="o">.</span><span class="n">baseline_map</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">delta</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">kv</span><span class="p">:</span> <span class="o">-</span><span class="n">kv</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
+</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  </span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">&lt;7s</span><span class="si">}</span><span class="s2"> +</span><span class="si">{</span><span class="n">delta</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;all_fp:       +</span><span class="si">{</span><span class="n">report</span><span class="o">.</span><span class="n">delta_all_fp_removed</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;config:       </span><span class="si">{</span><span class="n">report</span><span class="o">.</span><span class="n">config</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 </span></code></pre></div>
-<p>The model's baseline mAP is <code>0.0</code> (the lone detection misses the
-match threshold, so it scores nothing). <code>delta['loc']</code> rounds to a
-full point — exactly the right answer for a single-image fixture
-where the only error is a Loc error. The other five bins are zero
-because the rewrite layer finds no detections to assign there.</p>
-<h2 id="reading-the-report">Reading the report</h2>
-<p>Each delta is the mAP increase the model would achieve if every
-detection assigned to that bin were corrected. The bins are mutually
-exclusive: a single detection lands in exactly one (matched first to
-its highest-scoring eligible GT, then bin-assigned by the IoU it
-achieved). See <a href="../../adr/0021-tide-oracle/">ADR-0021</a> for the
-algorithmic spec.</p>
+<p>Running it produces:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>baseline_map: 0.1262
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  missed  +0.3738
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  cls     +0.2525
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>  loc     +0.2071
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>  bkg     +0.1262
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>  both    +0.0000
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>  dupe    +0.0000
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>all_fp:       +0.1262
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>config:       TideConfig(t_f=0.5, t_b=0.1, kernel=&#39;bbox&#39;)
+</span></code></pre></div>
+<h2 id="2-read-the-report">2. Read the report</h2>
+<p><code>TideReport</code> returns four fields:</p>
 <ul>
-<li><strong><code>cls</code> (Classification)</strong> — The detection matched a GT of the
-  <em>wrong</em> class with IoU at or above <code>t_f</code>. The localization is
-  correct; the label is not. Common when a category taxonomy has
-  visually similar siblings (e.g. <code>dog</code> vs <code>wolf</code>).</li>
-<li><strong><code>loc</code> (Localization)</strong> — Right class, IoU in <code>[t_b, t_f)</code>. The
-  detection landed near a real GT but not tightly enough. Common with
-  underfit regressors or aggressive box-pruning.</li>
-<li><strong><code>both</code></strong> — Both classification and localization wrong: matched a
-  GT of a different class with IoU in <code>[t_b, t_f)</code>. Rarer than <code>cls</code>
-  or <code>loc</code> alone; usually flags a region-proposal stage that's noisy
-  in both dimensions.</li>
-<li><strong><code>dupe</code> (Duplicate)</strong> — A higher-scoring detection of the same
-  class already matched this GT. NMS at inference time should have
-  caught this; if <code>dupe</code> is large the IoU threshold of NMS is too
-  loose, or NMS is being skipped entirely.</li>
-<li><strong><code>bkg</code> (Background)</strong> — IoU <code>&lt; t_b</code> against every GT (any class).
-  The detector is firing on background. Common with aggressive
-  recall-tuning or a confidence threshold set too low.</li>
-<li><strong><code>missed</code></strong> — A GT survived the eight passes with no matching
-  detection. The detector never fired on this region. Usually the
-  flip-side of a too-strict confidence threshold or a recall ceiling
-  in the proposal stage.</li>
+<li><strong><code>baseline_map</code></strong> — COCO <code>AP@[.50:.95]</code> (<code>area=all</code>, <code>max_dets=max_dets_per_image</code>) before any correction. Under TIDE's convention, a category that has ground-truth objects and zero detections contributes <code>0.0</code> to the mean rather than being dropped.</li>
+<li><strong><code>delta</code></strong> — per-bin ΔmAP dictionary. All six keys are always present (<code>0.0</code> when empty). Sort descending to see the highest-leverage failure mode first.</li>
+<li><strong><code>delta_all_fp_removed</code></strong> — reference ΔmAP if every false positive were dropped ("perfect rejection", lifting precision only). <strong>Per-bin deltas do not sum to <code>1 - baseline_map</code> or <code>delta_all_fp_removed</code>:</strong> each bin is evaluated by independently fixing that error class, and <code>cls</code>/<code>loc</code> reclassify FPs into true positives (lifting both precision and recall) while <code>missed</code> removes unmatched GTs from the recall denominator — so <code>missed</code>, <code>cls</code>, and <code>loc</code> can each exceed <code>delta_all_fp_removed</code>, as seen above. The only universal bound is <code>baseline_map + delta[k] &lt;= 1.0</code>.</li>
+<li><strong><code>config</code></strong> — the resolved <code>TideConfig(t_f, t_b, kernel)</code>, keeping saved reports self-describing.</li>
 </ul>
-<p>The two summary numbers carry their own information.
-<code>baseline_map</code> is the headline mAP before any bin-specific
-correction is applied — the same number <code>Evaluator.evaluate</code> returns.
-<code>delta_all_fp_removed</code> is the paper's "perfect rejection" upper bound:
-what mAP would be if every false positive were dropped. The per-bin
-deltas should sum to at most <code>delta_all_fp_removed</code>; the slack is the
-overlap between Missed-GT recovery and the per-bin FP corrections.</p>
-<h2 id="choosing-thresholds">Choosing thresholds</h2>
-<p><code>error_decomposition</code> takes two threshold knobs:</p>
-<ul>
-<li><strong><code>t_f</code></strong> (foreground / match) — the IoU at-or-above which a
-  detection is a TP. Defaults to <code>0.5</code> everywhere. This matches both
-  the TIDE paper and AP@0.5; making the bin-assignment threshold the
-  same as the user's intuitive "good match" cutoff means there's no
-  double-cutoff to reason about.</li>
-<li><strong><code>t_b</code></strong> (background) — IoU <code>&lt; t_b</code> is "background"; IoU
-  <code>∈ [t_b, t_f)</code> is "almost matched". This carves the boundary
-  between Bkg and Loc/Both.</li>
-</ul>
-<p>The defaults for <code>t_b</code> are per-kernel per
-<a href="../../adr/0022-tide-thresholds/">ADR-0022</a>, because IoU distributions
-are not the same shape across kernels:</p>
 <table>
 <thead>
 <tr>
-<th>Kernel</th>
-<th><code>t_b</code> default</th>
-<th>Anchored on</th>
+<th>Bin</th>
+<th>Condition at <code>(t_f, t_b)</code></th>
+<th>Correction applied</th>
+<th>Where to look</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>Bbox</code></td>
-<td><code>0.1</code></td>
-<td>TIDE paper, COCO bbox</td>
+<td><code>cls</code></td>
+<td>Wrong-class GT with <code>IoU &gt;= t_f</code></td>
+<td>Relabel DT to that GT's class</td>
+<td>Classification head, class imbalance, label noise; follow up with <code>confusion_matrix</code></td>
 </tr>
 <tr>
-<td><code>Segm</code></td>
-<td><code>0.1</code></td>
-<td>Bbox-row extrapolation; tentative</td>
+<td><code>loc</code></td>
+<td>Same-class GT with <code>t_b &lt;= IoU &lt; t_f</code> (and <code>&gt;=</code> cross-class IoU)</td>
+<td>Snap DT box/mask onto that GT</td>
+<td>Box/mask regression loss, anchor/query alignment</td>
 </tr>
 <tr>
-<td><code>Boundary</code></td>
-<td><code>0.05</code></td>
-<td>Band-area compression argument; tentative</td>
+<td><code>both</code></td>
+<td>Wrong-class GT with <code>t_b &lt;= IoU &lt; t_f</code> (and no same-class <code>&gt;=</code> it)</td>
+<td>Drop DT</td>
+<td>Joint classification and localization, often small or occluded objects</td>
+</tr>
+<tr>
+<td><code>dupe</code></td>
+<td>Same-class GT with <code>IoU &gt;= t_f</code>, already matched by a higher-scoring DT</td>
+<td>Drop DT</td>
+<td>NMS threshold, duplicate-suppression / matching loss</td>
+</tr>
+<tr>
+<td><code>bkg</code></td>
+<td><code>IoU &lt; t_b</code> against every GT</td>
+<td>Drop DT</td>
+<td>Score calibration, confidence threshold, hard-negative mining</td>
+</tr>
+<tr>
+<td><code>missed</code></td>
+<td>Ground-truth object with no same-class match at <code>t_f</code></td>
+<td>Remove missed GT from recall denominator</td>
+<td>Input resolution, small-object recall, score cutoff</td>
 </tr>
 </tbody>
 </table>
-<p>Boundary IoU concentrates at lower values than bbox IoU on the same
-overlap geometry — the kernel's "almost-matched" regime measures
-roughly half the value the bbox kernel reports. Reusing <code>t_b = 0.1</code>
-for boundary would push the Bkg/Loc cutoff into a part of the
-distribution that no longer corresponds to "almost matched", silently
-moving Loc errors into the Bkg bin. This is the only kernel where
-the per-kernel default is doing real work; for bbox and segm it is
-the paper's number unchanged.</p>
-<p>Override per call when the model's distribution warrants it:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">report</span> <span class="o">=</span> <span class="n">error_decomposition</span><span class="p">(</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">gt_bytes</span><span class="p">,</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="n">dt_bytes</span><span class="p">,</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="n">iou</span><span class="o">=</span><span class="n">Bbox</span><span class="p">(),</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">t_f</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">t_b</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>  <span class="c1"># tighter Bkg cutoff for a model that fires near-misses everywhere</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">)</span>
+<h2 id="3-run-on-coco-files-and-drill-down">3. Run on COCO files and drill down</h2>
+<p>On real datasets, parse the ground truth once with <code>CocoDataset.from_json</code> and pass the handle to both <code>error_decomposition</code> and <code>confusion_matrix</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">vernier.instance</span><span class="w"> </span><span class="kn">import</span> <span class="n">CocoDataset</span><span class="p">,</span> <span class="n">Segm</span><span class="p">,</span> <span class="n">confusion_matrix</span><span class="p">,</span> <span class="n">error_decomposition</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">dataset</span> <span class="o">=</span> <span class="n">CocoDataset</span><span class="o">.</span><span class="n">from_json</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">&quot;instances_val2017.json&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">())</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">dt</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;detections.json&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">report</span> <span class="o">=</span> <span class="n">error_decomposition</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">iou</span><span class="o">=</span><span class="n">Segm</span><span class="p">())</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">delta</span><span class="p">)</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="k">if</span> <span class="n">report</span><span class="o">.</span><span class="n">delta</span><span class="p">[</span><span class="s2">&quot;cls&quot;</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.02</span><span class="p">:</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="c1"># Raw (gt_class, dt_class) counts complement TIDE&#39;s ΔmAP cost view.</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>    <span class="n">cm</span> <span class="o">=</span> <span class="n">confusion_matrix</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">cm</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">10</span><span class="p">))</span>
 </span></code></pre></div>
-<p>The resolved values land on <code>report.config</code>, so a screenshot of a
-report is self-describing: the reader does not need to know which
-defaults were in force.</p>
-<h2 id="what-tide-does-not-do">What TIDE does NOT do</h2>
-<p>The current TIDE surface intentionally stops short of three things
-people sometimes expect from TIDE-shaped tools:</p>
 <ul>
-<li><strong>Keypoints (OKS).</strong> <code>Keypoints(...)</code> raises <code>NotImplementedError</code>
-  per <a href="../../adr/0024-tide-keypoints-deferred/">ADR-0024</a>. COCO
-  keypoints is single-class, which makes the Cls and Both bins
-  structurally empty; OKS is not IoU, so the <code>(t_b, t_f)</code> phase
-  diagram does not carve the same error geometry. The right TIDE-shaped
-  tool for keypoints is per-keypoint OKS contribution analysis,
-  tracked as a follow-up to ADR-0024.</li>
-<li><strong>Per-class drill-down.</strong> The current <code>TideReport</code> aggregates across
-  classes. A <code>report.per_class</code> polars view (which classes contribute
-  most to each bin) is a tracked follow-up. Today, the workaround is
-  to call <code>error_decomposition</code> once per category subset of the GT/DT
-  payload — wasteful for large category counts but mechanically correct.</li>
-<li><strong>Per-threshold mode.</strong> The opt-in <code>mode="per_threshold"</code> variant
-  the <a href="https://arxiv.org/abs/2008.08115">TIDE paper</a> describes
-  (computing the decomposition at every IoU threshold in the AP grid
-  and averaging) is a tracked follow-up. The single-<code>t_f</code> form vernier
-  ships today is the paper-faithful default; the per-threshold form is
-  opt-in even in <code>tidecv</code>.</li>
+<li><code>dt</code> accepts COCO results JSON <code>bytes</code>, result dicts, columnar <code>Detections</code>, or an <code>(N, 7)</code> array.</li>
+<li>Supported kernels: <code>Bbox()</code> (default), <code>Segm()</code>, and <code>Boundary(dilation_ratio=0.02)</code>.</li>
+<li><code>parity_mode</code> defaults to <code>"corrected"</code>; pass <code>parity_mode="strict"</code> to match pycocotools matching semantics.</li>
+<li><code>confusion_matrix</code> reports raw <code>(gt_class, dt_class)</code> counts (frequency view), complementing TIDE's <code>cls</code> ΔmAP (cost view).</li>
 </ul>
-<h2 id="performance-note">Performance note</h2>
-<p><code>error_decomposition</code> runs eight evaluation passes per call: one
-baseline plus one per bin (Cls / Loc / Both / Dupe / Bkg / Missed)
-plus the all-FPs-removed sanity total. Expect roughly 6× the cost of
-a single <code>Evaluator.evaluate</code> call on the same dataset. This is by
-design — the cell-rewrite layer makes each pass cheap relative to a
-full re-match, but it cannot make eight passes free.</p>
-<p>TIDE is offline error analysis, not a hot-path metric. Run it once
-per model checkpoint, not once per training step.</p>
-<h2 id="sibling-capability">Sibling capability</h2>
-<p>For the related "which classes get confused with which" question, see
-<code>vernier.instance.confusion_matrix(...)</code>. Where TIDE answers "what
-kind of error", a confusion matrix answers "between which two labels".
-The two are complementary; a model with high <code>cls</code> ΔmAP in TIDE is a
-candidate for confusion-matrix inspection.</p>
-<h2 id="see-also">See also</h2>
+<h2 id="choosing-thresholds">Choosing thresholds</h2>
+<p><code>t_f</code> is the foreground match threshold (default <code>0.5</code>); <code>t_b</code> separates localized near-misses (<code>loc</code> / <code>both</code>) from background false positives (<code>bkg</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Kernel</th>
+<th>Default <code>t_f</code></th>
+<th>Default <code>t_b</code></th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Bbox()</code></td>
+<td><code>0.5</code></td>
+<td><code>0.1</code></td>
+<td>Standard COCO foreground and paper background floor</td>
+</tr>
+<tr>
+<td><code>Segm()</code></td>
+<td><code>0.5</code></td>
+<td><code>0.1</code></td>
+<td>Mask IoU tracks bbox IoU closely for <code>t_b</code></td>
+</tr>
+<tr>
+<td><code>Boundary(dilation_ratio=0.02)</code></td>
+<td><code>0.5</code></td>
+<td><code>0.05</code></td>
+<td>Boundary bands compress IoU values</td>
+</tr>
+</tbody>
+</table>
+<p>Override either threshold per call:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">vernier.instance</span><span class="w"> </span><span class="kn">import</span> <span class="n">Boundary</span><span class="p">,</span> <span class="n">error_decomposition</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">report</span> <span class="o">=</span> <span class="n">error_decomposition</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">iou</span><span class="o">=</span><span class="n">Boundary</span><span class="p">(),</span> <span class="n">t_f</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">t_b</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Before tuning <code>t_b</code>, inspect your false positives' IoU spread with <code>fp_iou_histogram</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">vernier.instance</span><span class="w"> </span><span class="kn">import</span> <span class="n">Boundary</span><span class="p">,</span> <span class="n">fp_iou_histogram</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">h</span> <span class="o">=</span> <span class="n">fp_iou_histogram</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">iou</span><span class="o">=</span><span class="n">Boundary</span><span class="p">())</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">max_iou</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">h</span><span class="o">.</span><span class="n">iou_same</span><span class="p">,</span> <span class="n">h</span><span class="o">.</span><span class="n">iou_cross</span><span class="p">)</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">bkg_frac</span> <span class="o">=</span> <span class="p">(</span><span class="n">max_iou</span> <span class="o">&lt;</span> <span class="mf">0.05</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+</span></code></pre></div>
+<p>Keep <code>(t_f, t_b)</code> fixed when comparing models: changing thresholds moves error mass between bins rather than removing errors.</p>
+<h2 id="what-tide-does-not-do">What TIDE does NOT do</h2>
 <ul>
-<li><a href="../../adr/0021-tide-oracle/">ADR-0021</a> — the numpy oracle that pins
-  vernier's TIDE semantics. Contains the full algorithmic spec.</li>
-<li><a href="../../adr/0022-tide-thresholds/">ADR-0022</a> — the per-kernel default
-  thresholds (<code>t_f</code>, <code>t_b</code>) and their defenses.</li>
-<li><a href="../../adr/0024-tide-keypoints-deferred/">ADR-0024</a> — why TIDE on
-  keypoints (OKS) is deferred.</li>
-<li>Bolya et al., <a href="https://arxiv.org/abs/2008.08115">"TIDE: A General Toolbox for Identifying Object
-  Detection Errors"</a>, ECCV 2020 —
-  the paper this implementation is faithful to.</li>
+<li><strong>Keypoints (OKS)</strong> — <code>error_decomposition(..., iou=Keypoints(...))</code> raises <code>NotImplementedError</code>: COCO keypoints is single-class (so <code>cls</code> and <code>both</code> are structurally empty), and OKS is not an IoU.</li>
+<li><strong>Per-class breakdown</strong> — <code>TideReport</code> is dataset-wide. Pair it with <code>Evaluator(..., tables="per_class")</code> to find weak classes and <code>confusion_matrix</code> to inspect class swaps.</li>
+<li><strong>In-loop training evaluation</strong> — <code>error_decomposition</code> runs up to 8 evaluation passes (baseline + non-empty bins + all-FP-removed), roughly 6× <code>Evaluator.evaluate</code>. Run it offline on saved checkpoints rather than on every validation step.</li>
+</ul>
+<h2 id="next-steps">Next steps</h2>
+<ul>
+<li><a href="../../explanation/tide-and-its-limits/">TIDE: what it answers, and what it doesn't</a></li>
+<li><a href="../../reference/python/instance/"><code>vernier.instance</code> reference</a></li>
+<li><a href="https://arxiv.org/abs/2008.08115">TIDE paper (Bolya et al., ECCV 2020)</a></li>
 </ul>
 
 
