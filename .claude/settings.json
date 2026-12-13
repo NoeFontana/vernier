@@ -1,0 +1,101 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(just --list)",
+      "Bash(just bootstrap)",
+      "Bash(just develop)",
+      "Bash(just build)",
+      "Bash(just check)",
+      "Bash(just test)",
+      "Bash(just test-fast)",
+      "Bash(just test-changed:*)",
+      "Bash(just test-rust)",
+      "Bash(just test-py)",
+      "Bash(just test-parity)",
+      "Bash(just test-crate:*)",
+      "Bash(just lint)",
+      "Bash(just lint-fast)",
+      "Bash(just lint-rust)",
+      "Bash(just lint-py)",
+      "Bash(just lint-citations)",
+      "Bash(just check-features)",
+      "Bash(just check-wasm)",
+      "Bash(just fmt)",
+      "Bash(just audit)",
+      "Bash(just msrv)",
+      "Bash(just build-docs)",
+      "Bash(just lint-docs)",
+      "Bash(just versions)",
+      "Bash(cargo check:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo nextest run:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo doc:*)",
+      "Bash(cargo deny check:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run --no-sync pytest:*)",
+      "Bash(uv run --no-sync ruff:*)",
+      "Bash(uv run --no-sync pyright:*)",
+      "Bash(uv run --group docs:*)",
+      "Bash(python3 tools/check_quirk_citations.py)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)"
+    ],
+    "deny": [
+      "Read(./target*/**)",
+      "Read(./.venv/**)",
+      "Read(./.cache/**)",
+      "Read(./site/**)",
+      "Read(./dist/**)",
+      "Read(./docs/changelog/**)",
+      "Read(./bench/results/**)",
+      "Read(./bench/.venv/**)",
+      "Read(./bench/envs/**/.venv/**)",
+      "Read(./.claude/worktrees/**)",
+      "Read(./Cargo.lock)",
+      "Read(./**/uv.lock)",
+      "Read(./.env*)",
+      "Read(./**/.env*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$(basename \"$f\")\" in Cargo.lock|uv.lock|.env|.env.*) echo \"Blocked: $f is generated or secret. Update lockfiles via cargo/uv commands only; never edit .env files.\" >&2; exit 2 ;; esac; exit 0"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.rs) rustfmt --edition 2021 \"$f\" 2>&1 | head -20 ;; *.py|*.pyi) [ -x .venv/bin/ruff ] && uv run --no-sync ruff format \"$f\" 2>&1 | head -20 ;; esac; exit 0"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 120,
+            "command": "in=$(cat); [ \"$(echo \"$in\" | jq -r '.stop_hook_active // false')\" = true ] && exit 0; git status --porcelain | grep -qE '\\.rs$|Cargo\\.toml$' || exit 0; cargo check --workspace --all-targets --message-format=short 1>&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
