@@ -109,12 +109,14 @@ class TideReport:
 
     Returned by :func:`error_decomposition`. Each :attr:`delta` entry is
     the mAP increase the model would achieve if every detection assigned
-    to that bin were corrected; :attr:`baseline_map` is the headline
-    number before any correction; :attr:`delta_all_fp_removed` is the
-    paper's "perfect rejection" upper bound (what mAP would be if every
-    FP were dropped). The per-bin deltas should sum to at most
-    :attr:`delta_all_fp_removed` — useful as a sanity check that the
-    rewrite layer is internally consistent.
+    to that bin were corrected; :attr:`baseline_map` is the mAP before
+    any correction; :attr:`delta_all_fp_removed` is the paper's
+    "perfect rejection" reference benchmark (what mAP would be if every
+    FP were dropped, lifting precision only). Because ``cls`` / ``loc``
+    reclassify FPs into TPs (lifting both precision and recall) and
+    ``missed`` drops unmatched GTs, per-bin deltas or their sum can
+    exceed :attr:`delta_all_fp_removed`; the only universal upper bound
+    is ``baseline_map + delta[k] <= 1.0``.
 
     Fields mirror :class:`vernier_core::tide::report::TideReport` (see
     ``crates/vernier-core/src/tide/report.rs``). The :attr:`config`

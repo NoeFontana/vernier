@@ -1,190 +1,148 @@
-# Debugging detection failures with TIDE
+# Debugging mAP drops with TIDE
 
-When a model's mAP drops five points after retraining, the headline
-number tells you something is wrong but not what. TIDE — Toolbox for
-Identifying Detection Errors, [Bolya et al. 2020](https://arxiv.org/abs/2008.08115)
-— answers the second question. It splits the gap between the model's
-measured mAP and the perfect-mAP upper bound into six interpretable
-bins and reports how many points each bin is costing. A regression
-that shows up as `Bkg=+3.0, Loc=+0.5` is a different bug than one that
-shows up as `Loc=+3.5`, and the fix lives in a different layer of the
-pipeline. TIDE is what tells you which.
+`Evaluator.evaluate` tells you *how much* mAP moved; `vernier.instance.error_decomposition` implements TIDE (Bolya et al., 2020) to tell you *why*. It decomposes the COCO `AP@[.50:.95]` gap into six mutually exclusive error bins (`cls`, `loc`, `both`, `dupe`, `bkg`, `missed`), each reported as the ΔmAP your model would gain if that error type were fixed.
 
-This tutorial walks through `vernier.instance.error_decomposition`
-end-to-end: the call shape, what each bin means, how to choose
-thresholds, and where TIDE stops being the right tool.
+**Prerequisites:** `pip install vernier`
 
-## Quick start
+## 1. Run a minimal example
 
-The `tests/python/oracle/tide/fixtures/all_loc/` fixture is a
-synthetic single-image case engineered so every detection is a
-localization error: one ground truth at `[0, 0, 100, 100]`, one
-detection at `[0, 0, 80, 50]` — same class, IoU low enough to miss
-the match threshold but high enough to clear the background cutoff.
+This self-contained script builds one 200×200 image with four ground-truth objects (`cat #1`, `cat #2`, `dog #1`, `dog #2`) and four detections that introduce one background false positive, one localization error, one classification error, and one missed object:
+
+```python
+import json
+from vernier.instance import error_decomposition
+
+gt = json.dumps(
+    {
+        "images": [{"id": 1, "width": 200, "height": 200}],
+        "categories": [{"id": 1, "name": "cat"}, {"id": 2, "name": "dog"}],
+        "annotations": [
+            {"id": 1, "image_id": 1, "category_id": 1, "bbox": [0, 0, 20, 20], "area": 400},
+            {"id": 2, "image_id": 1, "category_id": 1, "bbox": [40, 0, 20, 20], "area": 400},
+            {"id": 3, "image_id": 1, "category_id": 2, "bbox": [80, 0, 20, 20], "area": 400},
+            {"id": 4, "image_id": 1, "category_id": 2, "bbox": [120, 0, 20, 20], "area": 400},
+        ],
+    }
+).encode()
+
+dt = json.dumps(
+    [
+        # High-score background FP on cat ranked above the real cat TP
+        {"image_id": 1, "category_id": 1, "bbox": [0, 150, 20, 20], "score": 0.98},
+        # True positive on cat #1
+        {"image_id": 1, "category_id": 1, "bbox": [0, 0, 20, 20], "score": 0.95},
+        # Localization error on cat #2 (shifted 10px -> IoU = 1/3, in [t_b, t_f))
+        {"image_id": 1, "category_id": 1, "bbox": [50, 0, 20, 20], "score": 0.85},
+        # Classification error: predicts cat on dog #1 (IoU = 1.0, wrong class)
+        {"image_id": 1, "category_id": 1, "bbox": [80, 0, 20, 20], "score": 0.80},
+        # dog #2 has no detection -> missed
+    ]
+).encode()
+
+report = error_decomposition(gt, dt)
+print(f"baseline_map: {report.baseline_map:.4f}")
+for name, delta in sorted(report.delta.items(), key=lambda kv: -kv[1]):
+    print(f"  {name:<7s} +{delta:.4f}")
+print(f"all_fp:       +{report.delta_all_fp_removed:.4f}")
+print(f"config:       {report.config}")
+```
+
+Running it produces:
+
+```text
+baseline_map: 0.1262
+  missed  +0.3738
+  cls     +0.2525
+  loc     +0.2071
+  bkg     +0.1262
+  both    +0.0000
+  dupe    +0.0000
+all_fp:       +0.1262
+config:       TideConfig(t_f=0.5, t_b=0.1, kernel='bbox')
+```
+
+## 2. Read the report
+
+`TideReport` returns four fields:
+
+- **`baseline_map`** — COCO `AP@[.50:.95]` (`area=all`, `max_dets=max_dets_per_image`) before any correction. Under TIDE's convention, a category that has ground-truth objects and zero detections contributes `0.0` to the mean rather than being dropped.
+- **`delta`** — per-bin ΔmAP dictionary. All six keys are always present (`0.0` when empty). Sort descending to see the highest-leverage failure mode first.
+- **`delta_all_fp_removed`** — reference ΔmAP if every false positive were dropped ("perfect rejection", lifting precision only). **Per-bin deltas do not sum to `1 - baseline_map` or `delta_all_fp_removed`:** each bin is evaluated by independently fixing that error class, and `cls`/`loc` reclassify FPs into true positives (lifting both precision and recall) while `missed` removes unmatched GTs from the recall denominator — so `missed`, `cls`, and `loc` can each exceed `delta_all_fp_removed`, as seen above. The only universal bound is `baseline_map + delta[k] <= 1.0`.
+- **`config`** — the resolved `TideConfig(t_f, t_b, kernel)`, keeping saved reports self-describing.
+
+| Bin | Condition at `(t_f, t_b)` | Correction applied | Where to look |
+| --- | --- | --- | --- |
+| `cls` | Wrong-class GT with `IoU >= t_f` | Relabel DT to that GT's class | Classification head, class imbalance, label noise; follow up with `confusion_matrix` |
+| `loc` | Same-class GT with `t_b <= IoU < t_f` (and `>=` cross-class IoU) | Snap DT box/mask onto that GT | Box/mask regression loss, anchor/query alignment |
+| `both` | Wrong-class GT with `t_b <= IoU < t_f` (and no same-class `>=` it) | Drop DT | Joint classification and localization, often small or occluded objects |
+| `dupe` | Same-class GT with `IoU >= t_f`, already matched by a higher-scoring DT | Drop DT | NMS threshold, duplicate-suppression / matching loss |
+| `bkg` | `IoU < t_b` against every GT | Drop DT | Score calibration, confidence threshold, hard-negative mining |
+| `missed` | Ground-truth object with no same-class match at `t_f` | Remove missed GT from recall denominator | Input resolution, small-object recall, score cutoff |
+
+## 3. Run on COCO files and drill down
+
+On real datasets, parse the ground truth once with `CocoDataset.from_json` and pass the handle to both `error_decomposition` and `confusion_matrix`:
 
 ```python
 from pathlib import Path
+from vernier.instance import CocoDataset, Segm, confusion_matrix, error_decomposition
 
-from vernier.instance import Bbox, error_decomposition
+dataset = CocoDataset.from_json(Path("instances_val2017.json").read_bytes())
+dt = Path("detections.json").read_bytes()
 
-fixture = Path("tests/python/oracle/tide/fixtures/all_loc")
-gt_bytes = (fixture / "gt.json").read_bytes()
-dt_bytes = (fixture / "dt.json").read_bytes()
+report = error_decomposition(dataset, dt, iou=Segm())
+print(report.delta)
 
-report = error_decomposition(gt_bytes, dt_bytes, iou=Bbox())
-print(report.baseline_map)  # 0.0
-print(report.delta)  # {'cls': 0.0, 'loc': 0.999..., 'both': 0.0,
-#  'dupe': 0.0, 'bkg': 0.0, 'missed': 0.0}
-print(report.delta_all_fp_removed)  # 0.0
-print(report.config)  # TideConfig(t_f=0.5, t_b=0.1, kernel='bbox')
+if report.delta["cls"] > 0.02:
+    # Raw (gt_class, dt_class) counts complement TIDE's ΔmAP cost view.
+    cm = confusion_matrix(dataset, dt)
+    print(cm.head(10))
 ```
 
-The model's baseline mAP is `0.0` (the lone detection misses the
-match threshold, so it scores nothing). `delta['loc']` rounds to a
-full point — exactly the right answer for a single-image fixture
-where the only error is a Loc error. The other five bins are zero
-because the rewrite layer finds no detections to assign there.
-
-## Reading the report
-
-Each delta is the mAP increase the model would achieve if every
-detection assigned to that bin were corrected. The bins are mutually
-exclusive: a single detection lands in exactly one (matched first to
-its highest-scoring eligible GT, then bin-assigned by the IoU it
-achieved). See [ADR-0021](../adr/0021-tide-oracle.md) for the
-algorithmic spec.
-
-- **`cls` (Classification)** — The detection matched a GT of the
-  *wrong* class with IoU at or above `t_f`. The localization is
-  correct; the label is not. Common when a category taxonomy has
-  visually similar siblings (e.g. `dog` vs `wolf`).
-- **`loc` (Localization)** — Right class, IoU in `[t_b, t_f)`. The
-  detection landed near a real GT but not tightly enough. Common with
-  underfit regressors or aggressive box-pruning.
-- **`both`** — Both classification and localization wrong: matched a
-  GT of a different class with IoU in `[t_b, t_f)`. Rarer than `cls`
-  or `loc` alone; usually flags a region-proposal stage that's noisy
-  in both dimensions.
-- **`dupe` (Duplicate)** — A higher-scoring detection of the same
-  class already matched this GT. NMS at inference time should have
-  caught this; if `dupe` is large the IoU threshold of NMS is too
-  loose, or NMS is being skipped entirely.
-- **`bkg` (Background)** — IoU `< t_b` against every GT (any class).
-  The detector is firing on background. Common with aggressive
-  recall-tuning or a confidence threshold set too low.
-- **`missed`** — A GT survived the eight passes with no matching
-  detection. The detector never fired on this region. Usually the
-  flip-side of a too-strict confidence threshold or a recall ceiling
-  in the proposal stage.
-
-The two summary numbers carry their own information.
-`baseline_map` is the headline mAP before any bin-specific
-correction is applied — the same number `Evaluator.evaluate` returns.
-`delta_all_fp_removed` is the paper's "perfect rejection" upper bound:
-what mAP would be if every false positive were dropped. The per-bin
-deltas should sum to at most `delta_all_fp_removed`; the slack is the
-overlap between Missed-GT recovery and the per-bin FP corrections.
+- `dt` accepts COCO results JSON `bytes`, result dicts, columnar `Detections`, or an `(N, 7)` array.
+- Supported kernels: `Bbox()` (default), `Segm()`, and `Boundary(dilation_ratio=0.02)`.
+- `parity_mode` defaults to `"corrected"`; pass `parity_mode="strict"` to match pycocotools matching semantics.
+- `confusion_matrix` reports raw `(gt_class, dt_class)` counts (frequency view), complementing TIDE's `cls` ΔmAP (cost view).
 
 ## Choosing thresholds
 
-`error_decomposition` takes two threshold knobs:
+`t_f` is the foreground match threshold (default `0.5`); `t_b` separates localized near-misses (`loc` / `both`) from background false positives (`bkg`).
 
-- **`t_f`** (foreground / match) — the IoU at-or-above which a
-  detection is a TP. Defaults to `0.5` everywhere. This matches both
-  the TIDE paper and AP@0.5; making the bin-assignment threshold the
-  same as the user's intuitive "good match" cutoff means there's no
-  double-cutoff to reason about.
-- **`t_b`** (background) — IoU `< t_b` is "background"; IoU
-  `∈ [t_b, t_f)` is "almost matched". This carves the boundary
-  between Bkg and Loc/Both.
+| Kernel | Default `t_f` | Default `t_b` | Why |
+| --- | --- | --- | --- |
+| `Bbox()` | `0.5` | `0.1` | Standard COCO foreground and paper background floor |
+| `Segm()` | `0.5` | `0.1` | Mask IoU tracks bbox IoU closely for `t_b` |
+| `Boundary(dilation_ratio=0.02)` | `0.5` | `0.05` | Boundary bands compress IoU values |
 
-The defaults for `t_b` are per-kernel per
-[ADR-0022](../adr/0022-tide-thresholds.md), because IoU distributions
-are not the same shape across kernels:
-
-| Kernel    | `t_b` default | Anchored on                      |
-|-----------|---------------|----------------------------------|
-| `Bbox`    | `0.1`         | TIDE paper, COCO bbox            |
-| `Segm`    | `0.1`         | Bbox-row extrapolation; tentative |
-| `Boundary`| `0.05`        | Band-area compression argument; tentative |
-
-Boundary IoU concentrates at lower values than bbox IoU on the same
-overlap geometry — the kernel's "almost-matched" regime measures
-roughly half the value the bbox kernel reports. Reusing `t_b = 0.1`
-for boundary would push the Bkg/Loc cutoff into a part of the
-distribution that no longer corresponds to "almost matched", silently
-moving Loc errors into the Bkg bin. This is the only kernel where
-the per-kernel default is doing real work; for bbox and segm it is
-the paper's number unchanged.
-
-Override per call when the model's distribution warrants it:
+Override either threshold per call:
 
 ```python
-report = error_decomposition(
-    gt_bytes,
-    dt_bytes,
-    iou=Bbox(),
-    t_f=0.5,
-    t_b=0.2,  # tighter Bkg cutoff for a model that fires near-misses everywhere
-)
+from vernier.instance import Boundary, error_decomposition
+
+report = error_decomposition(dataset, dt, iou=Boundary(), t_f=0.5, t_b=0.05)
 ```
 
-The resolved values land on `report.config`, so a screenshot of a
-report is self-describing: the reader does not need to know which
-defaults were in force.
+Before tuning `t_b`, inspect your false positives' IoU spread with `fp_iou_histogram`:
+
+```python
+import numpy as np
+from vernier.instance import Boundary, fp_iou_histogram
+
+h = fp_iou_histogram(dataset, dt, iou=Boundary())
+max_iou = np.maximum(h.iou_same, h.iou_cross)
+bkg_frac = (max_iou < 0.05).mean()
+```
+
+Keep `(t_f, t_b)` fixed when comparing models: changing thresholds moves error mass between bins rather than removing errors.
 
 ## What TIDE does NOT do
 
-The current TIDE surface intentionally stops short of three things
-people sometimes expect from TIDE-shaped tools:
+- **Keypoints (OKS)** — `error_decomposition(..., iou=Keypoints(...))` raises `NotImplementedError`: COCO keypoints is single-class (so `cls` and `both` are structurally empty), and OKS is not an IoU.
+- **Per-class breakdown** — `TideReport` is dataset-wide. Pair it with `Evaluator(..., tables="per_class")` to find weak classes and `confusion_matrix` to inspect class swaps.
+- **In-loop training evaluation** — `error_decomposition` runs up to 8 evaluation passes (baseline + non-empty bins + all-FP-removed), roughly 6× `Evaluator.evaluate`. Run it offline on saved checkpoints rather than on every validation step.
 
-- **Keypoints (OKS).** `Keypoints(...)` raises `NotImplementedError`
-  per [ADR-0024](../adr/0024-tide-keypoints-deferred.md). COCO
-  keypoints is single-class, which makes the Cls and Both bins
-  structurally empty; OKS is not IoU, so the `(t_b, t_f)` phase
-  diagram does not carve the same error geometry. The right TIDE-shaped
-  tool for keypoints is per-keypoint OKS contribution analysis,
-  tracked as a follow-up to ADR-0024.
-- **Per-class drill-down.** The current `TideReport` aggregates across
-  classes. A `report.per_class` polars view (which classes contribute
-  most to each bin) is a tracked follow-up. Today, the workaround is
-  to call `error_decomposition` once per category subset of the GT/DT
-  payload — wasteful for large category counts but mechanically correct.
-- **Per-threshold mode.** The opt-in `mode="per_threshold"` variant
-  the [TIDE paper](https://arxiv.org/abs/2008.08115) describes
-  (computing the decomposition at every IoU threshold in the AP grid
-  and averaging) is a tracked follow-up. The single-`t_f` form vernier
-  ships today is the paper-faithful default; the per-threshold form is
-  opt-in even in `tidecv`.
+## Next steps
 
-## Performance note
-
-`error_decomposition` runs eight evaluation passes per call: one
-baseline plus one per bin (Cls / Loc / Both / Dupe / Bkg / Missed)
-plus the all-FPs-removed sanity total. Expect roughly 6× the cost of
-a single `Evaluator.evaluate` call on the same dataset. This is by
-design — the cell-rewrite layer makes each pass cheap relative to a
-full re-match, but it cannot make eight passes free.
-
-TIDE is offline error analysis, not a hot-path metric. Run it once
-per model checkpoint, not once per training step.
-
-## Sibling capability
-
-For the related "which classes get confused with which" question, see
-`vernier.instance.confusion_matrix(...)`. Where TIDE answers "what
-kind of error", a confusion matrix answers "between which two labels".
-The two are complementary; a model with high `cls` ΔmAP in TIDE is a
-candidate for confusion-matrix inspection.
-
-## See also
-
-- [ADR-0021](../adr/0021-tide-oracle.md) — the numpy oracle that pins
-  vernier's TIDE semantics. Contains the full algorithmic spec.
-- [ADR-0022](../adr/0022-tide-thresholds.md) — the per-kernel default
-  thresholds (`t_f`, `t_b`) and their defenses.
-- [ADR-0024](../adr/0024-tide-keypoints-deferred.md) — why TIDE on
-  keypoints (OKS) is deferred.
-- Bolya et al., ["TIDE: A General Toolbox for Identifying Object
-  Detection Errors"](https://arxiv.org/abs/2008.08115), ECCV 2020 —
-  the paper this implementation is faithful to.
+- [TIDE: what it answers, and what it doesn't](../explanation/tide-and-its-limits.md)
+- [`vernier.instance` reference](../reference/python/instance.md)
+- [TIDE paper (Bolya et al., ECCV 2020)](https://arxiv.org/abs/2008.08115)

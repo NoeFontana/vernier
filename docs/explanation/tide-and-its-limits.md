@@ -45,13 +45,14 @@ points that other corrections also hit. So:
 sum(report.delta.values()) ≠ report.delta_all_fp_removed
 ```
 
-is not a bug. The structurally enforced invariant is per-bin: every
-delta is non-negative, and every delta is bounded above by
-`delta_all_fp_removed` (the perfect-rejection sanity total).
-`delta_all_fp_removed` is the upper bound because removing every FP
-is at least as good as removing any single bin's errors. Reviewers
-wanting an "everything fixed" gap should compare baseline to
-`baseline_map + delta_all_fp_removed`.
+is not a bug. `delta_all_fp_removed` is the paper's "perfect rejection"
+reference benchmark (what mAP gains if every FP is dropped, lifting
+precision only), not a tight upper bound on individual bins or their sum.
+Because `cls` and `loc` reclassify FPs into TPs (lifting both precision
+and recall) and `missed` removes unmatched GTs from the denominator,
+individual bins or `sum(report.delta.values())` can exceed
+`delta_all_fp_removed`. Every delta is non-negative, and the universal
+upper bound is `baseline_map + delta[k] <= 1.0`.
 
 ### "Move t_f / t_b to make the numbers look better"
 
