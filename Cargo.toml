@@ -14,7 +14,7 @@ members = [
 [workspace.package]
 version = "0.6.0"
 edition = "2021"
-rust-version = "1.83"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/NoeFontana/vernier"
 authors = ["The vernier authors"]
@@ -40,6 +40,10 @@ print_stderr = "warn"
 # Pedantic lints we opt into selectively rather than wholesale.
 needless_pass_by_value = "warn"
 redundant_clone = "warn"
+# Raising MSRV to 1.88 unlocks these style lints on Rust 1.100+ across
+# existing hot-path kernels; keep them allowed to avoid unbenchmarked churn.
+chunks_exact_to_as_chunks = "allow"
+manual_is_multiple_of = "allow"
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -149,13 +153,11 @@ thread_local = "1.1"
 # ---------------------------------------------------------------------------
 # Release profile tuned for FFI workloads: thin LTO + single codegen unit
 # gives ~10-20% speedup on the IoU/accumulate inner loops without exploding
-# compile times the way fat LTO does. line-tables-only debug info keeps
-# wheels small while preserving stack traces.
+# compile times the way fat LTO does.
 # ---------------------------------------------------------------------------
 [profile.release]
 lto = "thin"
 codegen-units = 1
-debug = "line-tables-only"
 strip = "debuginfo"
 
 # Faster local dev: skip LTO, more codegen units, right-sized line debuginfo, and unpacked DWARF.
@@ -171,6 +173,9 @@ split-debuginfo = "unpacked"
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+[profile.dev.build-override]
+opt-level = 0
 
 # Test profile inherits from dev with line debuginfo and unpacked DWARF
 [profile.test]

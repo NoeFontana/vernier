@@ -123,7 +123,7 @@ questions and ideally you read both.
   bound that segmentation IoU is at most bbox IoU on the same
   instance, and tracks within ~10% in practice on standard models.
   The validation harness
-  ([`tests/python/integration/real_models/tide/`](../../tests/python/integration/real_models/tide/))
+  (`tests/python/integration/real_models/tide/`)
   exercises the segm kernel against rf-detr `RFDETRSegNano` on COCO
   val2017; this is empirical anchoring, not theoretical proof — and
   weaker than it reads: every rf-detr run before the `v3` prediction-
@@ -174,7 +174,7 @@ know the rewrite layer doesn't have an off-by-one in the Cls
 cell-move.
 
 Real-model behavior is validated via the rf-detr harness in
-[`tests/python/integration/real_models/tide/`](../../tests/python/integration/real_models/tide/).
+`tests/python/integration/real_models/tide/`.
 That harness asserts structural coherence (per-bin non-negativity,
 upper bound) and determinism (two runs, byte-identical reports) on
 COCO val2017. It is not a regression gate on bin masses — those

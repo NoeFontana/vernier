@@ -2,7 +2,7 @@
 /site/
 
 # Rust
-/target
+/target*/
 # Per-checkout pyo3 interpreter pin, written by tools/dev/pin-python.sh.
 /.cargo/
 **/*.rs.bk
@@ -38,7 +38,8 @@ dist/
 /python/vernier/_core*.pyd
 
 # Editors
-.claude/
+.claude/worktrees/
+.claude/settings.local.json
 .idea/
 .vscode/
 *.swp

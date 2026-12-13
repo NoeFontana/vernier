@@ -95,7 +95,13 @@ test-crate CRATE:
     cargo nextest run -p vernier-{{CRATE}}
 
 test-rust:
-    cargo nextest run --workspace
+    #!/usr/bin/env bash
+    set -euo pipefail
+    profile_args=()
+    if [[ "${CI:-}" == "true" ]]; then
+        profile_args=(--profile ci)
+    fi
+    cargo nextest run "${profile_args[@]}" --workspace
 
 # `--verifytypes` needs vernier *installed* (it reads the packaged
 # `py.typed`), so it rides the test lane rather than `lint-py`, which CI
@@ -306,6 +312,21 @@ bench-develop-histogram:
 # Security/license audit of Rust dependencies.
 audit:
     cargo deny check
+
+# Check compilation against the workspace MSRV declared in Cargo.toml.
+msrv:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    want=$(sed -n 's/^rust-version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
+    if [[ -z "$want" ]]; then
+        echo "error: rust-version not found in Cargo.toml" >&2
+        exit 1
+    fi
+    if ! rustup toolchain list | grep -qE "^${want}(-| )"; then
+        echo "error: Rust $want toolchain is not installed (rustup toolchain install $want)" >&2
+        exit 1
+    fi
+    cargo +"$want" check --workspace --lib --bins --locked
 
 # Prune workspace build artifacts without destroying .venv or caches.
 prune:
