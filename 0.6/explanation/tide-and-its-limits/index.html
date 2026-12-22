@@ -2430,13 +2430,14 @@ nearby detections in the score-sorted list, raising AP at recall
 points that other corrections also hit. So:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sum(report.delta.values()) ≠ report.delta_all_fp_removed
 </span></code></pre></div>
-<p>is not a bug. The structurally enforced invariant is per-bin: every
-delta is non-negative, and every delta is bounded above by
-<code>delta_all_fp_removed</code> (the perfect-rejection sanity total).
-<code>delta_all_fp_removed</code> is the upper bound because removing every FP
-is at least as good as removing any single bin's errors. Reviewers
-wanting an "everything fixed" gap should compare baseline to
-<code>baseline_map + delta_all_fp_removed</code>.</p>
+<p>is not a bug. <code>delta_all_fp_removed</code> is the paper's "perfect rejection"
+reference benchmark (what mAP gains if every FP is dropped, lifting
+precision only), not a tight upper bound on individual bins or their sum.
+Because <code>cls</code> and <code>loc</code> reclassify FPs into TPs (lifting both precision
+and recall) and <code>missed</code> removes unmatched GTs from the denominator,
+individual bins or <code>sum(report.delta.values())</code> can exceed
+<code>delta_all_fp_removed</code>. Every delta is non-negative, and the universal
+upper bound is <code>baseline_map + delta[k] &lt;= 1.0</code>.</p>
 <h3 id="move-t_f-t_b-to-make-the-numbers-look-better">"Move t_f / t_b to make the numbers look better"</h3>
 <p>Threshold tuning is moving error mass between bins, not making errors
 disappear. Lower <code>t_b</code> shifts mass from Bkg to Loc; higher <code>t_f</code>

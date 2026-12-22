@@ -6381,12 +6381,14 @@ once a workload demands it.</p>
         <p>Six-bin TIDE decomposition of a detection model's mAP gap.</p>
 <p>Returned by :func:<code>error_decomposition</code>. Each :attr:<code>delta</code> entry is
 the mAP increase the model would achieve if every detection assigned
-to that bin were corrected; :attr:<code>baseline_map</code> is the headline
-number before any correction; :attr:<code>delta_all_fp_removed</code> is the
-paper's "perfect rejection" upper bound (what mAP would be if every
-FP were dropped). The per-bin deltas should sum to at most
-:attr:<code>delta_all_fp_removed</code> — useful as a sanity check that the
-rewrite layer is internally consistent.</p>
+to that bin were corrected; :attr:<code>baseline_map</code> is the mAP before
+any correction; :attr:<code>delta_all_fp_removed</code> is the paper's
+"perfect rejection" reference benchmark (what mAP would be if every
+FP were dropped, lifting precision only). Because <code>cls</code> / <code>loc</code>
+reclassify FPs into TPs (lifting both precision and recall) and
+<code>missed</code> drops unmatched GTs, per-bin deltas or their sum can
+exceed :attr:<code>delta_all_fp_removed</code>; the only universal upper bound
+is <code>baseline_map + delta[k] &lt;= 1.0</code>.</p>
 <p>Fields mirror :class:<code>vernier_core::tide::report::TideReport</code> (see
 <code>crates/vernier-core/src/tide/report.rs</code>). The :attr:<code>config</code>
 field is the resolved :class:<code>TideConfig</code> so a single report tells
