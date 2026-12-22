@@ -161,7 +161,7 @@ licensing implications first.
 - **Vendoring flavor:** pinned-package env. The pin is the artifact;
   no source tree lives in our repo.
 - **Pin site:** root [`pyproject.toml`](pyproject.toml) under the
-  `real-models` optional-dependency group — `rfdetr==1.6.5.post0`,
+  `real-models` optional-dependency group (an exact `==` pin),
   consumed by `tests/python/integration/real_models/tide/`. The
   harness is gated on `@pytest.mark.real_models` and on the rfdetr
   import succeeding, so it skips cleanly when the extra is not
