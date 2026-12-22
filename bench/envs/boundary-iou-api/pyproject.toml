@@ -2,7 +2,7 @@
 name = "vernier-bench-env-boundary-iou-api"
 version = "0.0.0"
 description = "uv env for the boundary-iou-api runner subprocess (ADR-0017)"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT OR Apache-2.0" }
 
 # The oracle itself is *not* on PyPI — it is the symlinked checkout at

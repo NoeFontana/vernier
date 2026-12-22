@@ -6,7 +6,7 @@ from __future__ import annotations
 import itertools
 import os
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -105,7 +105,7 @@ def _write_point(
 
 @pytest.fixture
 def thirty_day_tree(tmp_path: Path) -> tuple[Path, datetime]:
-    now = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 5, 1, tzinfo=UTC)
     for day in range(30):
         _write_point(
             tmp_path,

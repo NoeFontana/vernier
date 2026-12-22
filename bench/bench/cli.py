@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast, get_args
 
@@ -555,7 +555,7 @@ def report_cmd(since_spec: str, paradigm: str, output_dir: str | None) -> None:
     except ValueError as e:
         raise click.ClickException(str(e)) from e
 
-    cutoff = (datetime.now(tz=timezone.utc) - since).timestamp()
+    cutoff = (datetime.now(tz=UTC) - since).timestamp()
     df = load_tree(BENCH_ROOT / "results", mtime_after=cutoff)
 
     paradigms_to_render: tuple[Paradigm, ...] = (

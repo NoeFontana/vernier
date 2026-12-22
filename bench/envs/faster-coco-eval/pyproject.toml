@@ -2,7 +2,7 @@
 name = "vernier-bench-env-faster-coco-eval"
 version = "0.0.0"
 description = "uv env for the faster-coco-eval runner subprocess (ADR-0017)"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT OR Apache-2.0" }
 
 # faster-coco-eval ships shims that monkey-patch the ``pycocotools``
