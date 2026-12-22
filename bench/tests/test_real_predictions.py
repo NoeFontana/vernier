@@ -72,8 +72,8 @@ def test_rfdetr_cache_filename_pins_the_blob_version() -> None:
     )
 
 
-def test_rfdetr_dt_path_missing_points_at_data_pull(fake_cache: Path) -> None:
-    with pytest.raises(FileNotFoundError, match=r"just data-pull"):
+def test_rfdetr_dt_path_missing_explains_regeneration(fake_cache: Path) -> None:
+    with pytest.raises(FileNotFoundError, match=r"means bumping RFDETR_VERSION"):
         real_predictions.rfdetr_dt_path("nano")
 
 
