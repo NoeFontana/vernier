@@ -5,27 +5,50 @@ The ``timeout=0.0`` (try-send) backpressure mode is documented to raise
 exception carries the configured ``queue_capacity`` and the request's
 ``timeout`` so callers can build retry policy on top.
 
-Forcing the queue full is racy: even with ``queue_capacity=1`` the
-worker may pull a message between two submits. We loop ``submit(timeout=0.0)``
-up to 50 times — under any reasonable scheduler the queue saturates well
-before the loop runs out — and assert the structured exception fires at
-least once.
+Saturation must not depend on the caller outrunning the worker, so the
+first batch is one the worker is slow to *evaluate*. ``submit`` parses on
+the calling thread and only matching runs on the worker, so the cost lives
+in the ground truth: many annotations on one image, against a small
+detection payload.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
+import json
 
 import vernier
 
 
-def test_queue_full_raises_with_structured_attrs(fixtures_dir: Path) -> None:
-    gt = (fixtures_dir / "perfect_match" / "gt.json").read_bytes()
+def test_queue_full_raises_with_structured_attrs() -> None:
+    box = [10, 10, 50, 50]
+    gt = json.dumps(
+        {
+            "images": [{"id": 1, "width": 100, "height": 100}],
+            "categories": [{"id": 1, "name": "widget"}],
+            "annotations": [
+                {
+                    "id": i + 1,
+                    "image_id": 1,
+                    "category_id": 1,
+                    "bbox": box,
+                    "area": 2500,
+                    "iscrowd": 0,
+                }
+                for i in range(20_000)
+            ],
+        }
+    ).encode()
+    heavy_dt = {"image_id": 1, "category_id": 1, "bbox": box, "score": 0.5}
+    heavy = json.dumps([heavy_dt] * 100).encode()
     # `worker_nice=19` (lowest priority) gives the calling thread a
     # better chance at filling the queue before the worker drains it.
     ev = vernier.instance.BackgroundEvaluator(gt, queue_capacity=1, worker_nice=19)
     captured: vernier.instance.QueueFullError | None = None
     try:
+        # Matching this batch takes about a hundred milliseconds; each
+        # `b"[]"` below takes microseconds. One of them fills the
+        # capacity-1 queue and the next finds it full.
+        ev.submit(heavy)
         for _ in range(50):
             try:
                 ev.submit(b"[]", timeout=0.0)

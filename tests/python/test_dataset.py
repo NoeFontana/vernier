@@ -8,7 +8,6 @@ derivation cache (currently boundary + segm) for cross-call reuse.
 from __future__ import annotations
 
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -368,11 +367,15 @@ def test_one_dataset_serves_both_bbox_and_segm_grids() -> None:
 def test_dataset_handle_reused_across_calls_yields_same_summary() -> None:
     ds = CocoDataset.from_json(GT_SEGM)
     e = Evaluator(iou=Boundary())
+    assert ds.boundary_cache_len == 0
     first = e.evaluate(ds, DT_SEGM)
+    filled = ds.boundary_cache_len
+    assert filled > 0, "Evaluator.evaluate did not fill the handle's boundary cache"
     # Second call hits the warm BoundaryGtCache; the result must be
-    # bit-identical to the cold one.
+    # bit-identical to the cold one and add no bands.
     second = e.evaluate(ds, DT_SEGM)
     assert first.stats == second.stats
+    assert ds.boundary_cache_len == filled
 
 
 def test_one_dataset_shared_across_evaluators_with_different_options() -> None:
@@ -436,35 +439,3 @@ def test_dataset_shared_across_threads_produces_identical_summaries() -> None:
 
     for stats in results:
         assert stats == expected
-
-
-# --- cache-hit timing (lenient) ----------------------------------------------
-
-
-def test_warm_dataset_path_is_not_slower_than_cold_on_boundary() -> None:
-    # Lenient timing assertion: cache reuse must not regress the warm
-    # path. We don't assert "warm is Nx faster" — on tiny fixtures that
-    # ratio is dominated by FFI overhead — only that the warm call is
-    # within a generous envelope of the cold one. A regression that
-    # accidentally rebuilt the cache every call would blow this budget.
-    ds = CocoDataset.from_json(GT_SEGM)
-    e = Evaluator(iou=Boundary())
-
-    # Throwaway warmup to amortize PyO3/JIT noise.
-    e.evaluate(ds, DT_SEGM)
-
-    cold_ds = CocoDataset.from_json(GT_SEGM)
-    t0 = time.perf_counter_ns()
-    e.evaluate(cold_ds, DT_SEGM)
-    cold_ns = time.perf_counter_ns() - t0
-
-    t0 = time.perf_counter_ns()
-    e.evaluate(ds, DT_SEGM)
-    warm_ns = time.perf_counter_ns() - t0
-
-    # 5x envelope is deliberately wide — the assertion exists to catch
-    # gross regressions (e.g. accidental cache disable), not to lock in
-    # a perf number. Real cache-effect measurement is the bench's job.
-    assert warm_ns < 5 * cold_ns, (
-        f"warm CocoDataset path slower than expected: cold={cold_ns}ns, warm={warm_ns}ns"
-    )
