@@ -65,22 +65,20 @@ tables = ["polars>=1.0"]
 # Pulled in explicitly via `uv sync --extra real-models`; the
 # @pytest.mark.real_models tests skip cleanly when the extra is absent.
 real-models = [
-    "rfdetr==1.12.1",
+    "rfdetr==1.13.0",
     "platformdirs>=4",
     "torch>=2.4",
-    # Already required by rfdetr and transformers. Listed directly only so
+    # Already required by rfdetr. Listed directly only so
     # the CPU-index source in `[tool.uv.sources]` applies to it (uv sources
     # bind direct dependencies only); a PyPI torchvision is built against
     # PyPI's CUDA torch and fails to load its ops on the CPU build.
     "torchvision",
-    # rfdetr 1.6.5.post0's own metadata pins `transformers<6.0.0,>=5.1.0`;
-    # matching the floor here keeps the spec internally consistent so a
-    # future SOTA-only split (rfdetr dropped from the extra) doesn't
-    # silently resolve a 4.x transformers that lacks the current shape
+    # rfdetr's core install does not depend on transformers, so this floor is
+    # what keeps the SOTA path off a 4.x release that lacks the current shape
     # of AutoModelForObjectDetection / post_process_object_detection.
     "transformers>=5.1",
     "huggingface_hub>=0.27",
-    "Pillow>=10",
+    "Pillow>=11",
     # facebook/detr-resnet-50 wraps its ResNet-50 backbone via timm's
     # `TimmBackbone`; transformers raises ImportError on .from_pretrained
     # without it. Same backbone choice is shared by other DETR-family
