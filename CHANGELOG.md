@@ -14,12 +14,14 @@ additive / perf / docs".
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-22
+
 ### Security
 
 - **Dependency advisories:** Update the locked development, benchmark and docs
   dependencies to releases that fix published advisories (`anyio`, `certifi`,
   `filelock`, `fsspec`, `Pillow`, `pymdown-extensions`, `setuptools`, `torch`,
-  `transformers`, `urllib3`). The published wheels' requirements are unchanged.
+  `transformers`, `urllib3`). The wheel's base requirements are unchanged.
   The oracle Pillow pin becomes `13.0.0`, with `12.3.0` on Python 3.10, and
   `vernier-panoptic` gains `ORACLE_PILLOW_PIN_PY310` (ADR-0072). Python 3.10
   environments keep the `Pillow`, `filelock` and `transformers` advisories
@@ -27,28 +29,24 @@ additive / perf / docs".
   environments (`bench/`) now require Python 3.11, so their locks carry none of
   those.
 
-## [0.6.2] - 2026-12-13
+### Changed
+
+- **`real-models` extra:** pins `rfdetr==1.13.0` (from `1.12.1`) and requires
+  `Pillow>=11`, which that release needs.
 
 ### Fixed
 
-- **CLI binary release workflow (`aarch64-apple-darwin`):** Upgrade
-  `cargo-dist` from `0.31.0` to `0.34.0` so Apple Silicon CLI release builds
-  run on `macos-15` instead of the retired `macos-14` runner (which cancelled
-  `v0.6.1`'s GitHub Release binary upload after PyPI and crates.io succeeded).
-
-### Documentation
-
-- **Streamlined MkDocs site:** Enable `navigation.indexes` and tabbed install
-  instructions, reorder navigation around `Tutorials → How-to → Explanation →
-  Reference → Migrate → Benchmarks → Comparison`, condense `Home` and
-  `Comparison`, and add a top `TL;DR` summary table with collapsible provenance
-  to `Benchmarks`.
+- **rf-detr prediction cache:** a cache miss no longer runs inference with a
+  different `rfdetr` release and saves the output under the published
+  `1.6.5.post0` name. It now refuses and points at `just data-pull`
+  (ADR-0071).
 
 ## Released versions
 
 Frozen history, newest first, in [`docs/changelog/`](docs/changelog/); leave it
 out of searches and sweeps.
 
+- [0.6.2](docs/changelog/0.6.2.md) — 2026-12-13
 - [0.6.1](docs/changelog/0.6.1.md) — 2026-12-13
 - [0.6.0](docs/changelog/0.6.0.md) — 2026-10-30
 - [0.5.5](docs/changelog/0.5.5.md) — 2026-10-29
@@ -67,5 +65,5 @@ out of searches and sweeps.
 - [0.0.2](docs/changelog/0.0.2.md) — 2026-05-12
 - [0.0.1](docs/changelog/0.0.1.md) — 2026-04-30
 
-[Unreleased]: https://github.com/NoeFontana/vernier/compare/v0.6.2...HEAD
-[0.6.2]: https://github.com/NoeFontana/vernier/compare/v0.6.1...v0.6.2
+[Unreleased]: https://github.com/NoeFontana/vernier/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/NoeFontana/vernier/compare/v0.6.2...v0.6.3
