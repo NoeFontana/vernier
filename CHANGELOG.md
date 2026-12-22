@@ -14,6 +14,17 @@ additive / perf / docs".
 
 ## [Unreleased]
 
+### Security
+
+- **Dependency advisories:** Update the locked development, benchmark and docs
+  dependencies to releases that fix published advisories (`anyio`, `certifi`,
+  `filelock`, `fsspec`, `Pillow`, `pymdown-extensions`, `setuptools`, `torch`,
+  `transformers`, `urllib3`). The published wheels' requirements are unchanged.
+  The oracle Pillow pin becomes `13.0.0`, with `12.3.0` on Python 3.10, and
+  `vernier-panoptic` gains `ORACLE_PILLOW_PIN_PY310` (ADR-0072). Python 3.10
+  environments keep the `Pillow`, `filelock` and `transformers` advisories
+  whose fixes require Python 3.11.
+
 ## [0.6.2] - 2026-12-13
 
 ### Fixed

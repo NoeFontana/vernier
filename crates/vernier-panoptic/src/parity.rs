@@ -117,7 +117,11 @@ pub const BOUNDARY_PANOPTIC_ORACLE_COMMIT_SHA: &str = "37d25586a677b043ed585f10e
 /// modes crash because `rgb2id` falls into the scalar branch on a 2-D
 /// array). Mirrors `pyproject.toml`'s `[dependency-groups].dev`
 /// entry; changing one without the other is a build failure.
-pub const ORACLE_PILLOW_PIN: &str = "Pillow==12.2.0";
+pub const ORACLE_PILLOW_PIN: &str = "Pillow==13.0.0";
+
+/// Oracle `Pillow` pin on Python 3.10, which Pillow 13 does not
+/// support (ADR-0072).
+pub const ORACLE_PILLOW_PIN_PY310: &str = "Pillow==12.3.0";
 
 #[cfg(test)]
 mod tests {
@@ -192,7 +196,8 @@ mod tests {
         // editing one without the other defeats the reproducibility
         // contract for panoptic strict-mode parity (ADR-0025 §"Parity
         // strategy").
-        assert_eq!(ORACLE_PILLOW_PIN, "Pillow==12.2.0");
+        assert_eq!(ORACLE_PILLOW_PIN, "Pillow==13.0.0");
+        assert_eq!(ORACLE_PILLOW_PIN_PY310, "Pillow==12.3.0");
     }
 
     #[test]

@@ -165,7 +165,7 @@ the installed torch satisfies the floor.
 
 ### `Pillow`
 
-Already pinned at `Pillow==12.2.0` in the project's
+Already pinned (`Pillow==13.0.0`; `12.3.0` on Python 3.10) in the project's
 `[dependency-groups].dev` for the panopticapi parity oracle (ADR-0025).
 mmsegmentation's `IoUMetric` imports `PIL.Image` for the output_dir
 PNG-export path, never reached by the parity harness. The pin is

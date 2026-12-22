@@ -72,8 +72,8 @@ licensing implications first.
   (renamed from upstream `license.txt` for tooling discoverability;
   contents byte-equal — see `VENDORING.md` byte-equality table).
 - **Vendoring details:** [`tests/python/parity_panoptic/oracle/VENDORING.md`](tests/python/parity_panoptic/oracle/VENDORING.md)
-- **Runtime dep:** `Pillow==12.2.0` (oracle imports `PIL.Image` at
-  module load; pin mirrored by `ORACLE_PILLOW_PIN` in
+- **Runtime dep:** `Pillow==13.0.0`, `12.3.0` on Python 3.10 (oracle
+  imports `PIL.Image` at module load; pins mirrored by `ORACLE_PILLOW_PIN*` in
   [`crates/vernier-panoptic/src/parity.rs`](crates/vernier-panoptic/src/parity.rs)).
 
 ## mmsegmentation
@@ -95,7 +95,7 @@ licensing implications first.
 - **Runtime dep:** `torch>=2.4` (oracle calls `torch.histc` for label
   binning; floor mirrored by `ORACLE_TORCH_FLOOR` in
   [`crates/vernier-semantic/src/parity.rs`](crates/vernier-semantic/src/parity.rs)).
-  `Pillow==12.2.0` is shared with the panopticapi vendor (ADR-0025).
+  The `Pillow` pin is shared with the panopticapi vendor (ADR-0025).
 
 ## pycocotools
 

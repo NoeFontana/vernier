@@ -13,7 +13,7 @@ license = { text = "MIT OR Apache-2.0" }
 # panopticapi is fetched from a SHA-pinned git ref — same SHA the
 # strict-mode parity oracle uses (mirrored in
 # `crates/vernier-panoptic/src/parity.rs:ORACLE_COMMIT_SHA`). Pillow
-# is pinned to match `ORACLE_PILLOW_PIN` because PIL.Image is what
+# is pinned to match `ORACLE_PILLOW_PIN*` because PIL.Image is what
 # decodes panoptic PNGs into the uint32 label maps panopticapi's
 # `pq_compute_single_core` consumes; bumping it is an ADR-level
 # decision.
@@ -22,7 +22,8 @@ dependencies = [
     "vernier-bench",
     "vernier-panoptic-val-cache",
     "panopticapi",
-    "Pillow==12.2.0",
+    "Pillow==13.0.0; python_version >= '3.11'",
+    "Pillow==12.3.0; python_version < '3.11'",
     "numpy>=2.0",
     "pydantic>=2.0",
 ]

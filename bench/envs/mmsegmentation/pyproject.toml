@@ -18,7 +18,7 @@ license = { text = "MIT OR Apache-2.0" }
 # ``IoUMetric.intersect_and_union`` calls ``torch.histc`` for label
 # binning — the torch dep travels with mmseg, not with vernier.
 #
-# Pillow is pinned to match panopticapi's ``ORACLE_PILLOW_PIN``; the
+# Pillow is pinned to match panopticapi's ``ORACLE_PILLOW_PIN*``; the
 # runner uses Pillow's PNG decode for label-map ingestion (mmseg's
 # native flow expects torch tensors, but we feed it numpy arrays
 # decoded from PNGs). torch is pinned at the floor mirrored from
@@ -28,11 +28,15 @@ dependencies = [
     "vernier-panoptic-val-cache",
     "numpy>=2.0",
     "pydantic>=2.0",
-    "Pillow==12.2.0",
+    "Pillow==13.0.0; python_version >= '3.11'",
+    "Pillow==12.3.0; python_version < '3.11'",
     "torch>=2.4",
 ]
 
 [tool.uv]
+# Python 3.10 cannot install the fixed filelock (>= 4.3 needs 3.11), and the
+# 4.x releases it can install carry more advisories than this one.
+constraint-dependencies = ["filelock<=3.29.0; python_version < '3.11'"]
 package = false
 
 [[tool.uv.index]]
