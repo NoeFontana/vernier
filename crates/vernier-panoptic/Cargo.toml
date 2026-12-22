@@ -24,12 +24,12 @@ serde_json = { workspace = true }
 # vernier-mask (ADR-0009 leaf): its `png` feature is the label-map PNG fast
 # path the decoder takes first; boundary PQ (Q3 / Z2 follow-up ADR) will
 # also need its erosion and boundary-band ops.
-vernier-mask = { path = "../vernier-mask", version = "0.6.2", features = ["png"] }
+vernier-mask = { path = "../vernier-mask", version = "0.6.3", features = ["png"] }
 # Shared partial wire envelope and merge policy (ADR-0032). Carries
 # magic + version + framing + the five typed errors used by every
 # paradigm. vernier-panoptic plugs its `WirePanopticBody` into the
 # same envelope without taking on `vernier-core`'s AP-fold surface.
-vernier-partial = { path = "../vernier-partial", version = "0.6.2" }
+vernier-partial = { path = "../vernier-partial", version = "0.6.3" }
 # rkyv archives the `WirePanopticBody` for the partial wire format
 # (ADR-0032).
 rkyv.workspace = true
