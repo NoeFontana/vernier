@@ -364,19 +364,16 @@ def rfdetr_segnano_predictions_path() -> Path:
     """Path to the rfdetr-segnano COCO val2017 predictions cache.
 
     READ-ONLY adapter (unlike :func:`detr_predictions_path`): this cell
-    reuses the cache the TIDE harness populates — rfdetr ships as a
-    pip package pinned by ``RFDETR_VERSION`` in source rather than a
-    Hugging Face hub revision, and the existing TIDE inference run
-    already produces RLE masks that the boundary kernel consumes
+    reuses the TIDE harness's cache — rfdetr ships as a pip package, so
+    the key is ``RFDETR_VERSION`` (the release that generated the
+    published blobs) rather than a Hugging Face hub revision, and those
+    predictions already carry RLE masks that the boundary kernel consumes
     directly. Re-running inference here would be a duplication of the
     same bytes-on-disk; the cache contract guarantees the same
     ``(model, version, dataset)`` tuple yields the same JSON.
 
     Skips cleanly when the rfdetr-segnano cache is not populated. The
-    user provisions it by running the TIDE cell once
-    (``pytest -m real_models tests/python/integration/real_models/tide/``)
-    or by shelling into the bench-side populator
-    (``./tools/fetch-real-predictions.sh --rfdetr segnano``).
+    user provisions it with ``just data-pull --only real-models``.
 
     Also skips when the boundary_iou_api vendored oracle install
     failed — the boundary parity claim has no oracle without it.
@@ -386,10 +383,9 @@ def rfdetr_segnano_predictions_path() -> Path:
     path = rfdetr_cache_path("segnano")
     if not path.is_file():
         pytest.skip(
-            f"rfdetr-segnano predictions cache missing at {path}. Populate "
-            f"by running the TIDE cell once: `pytest -m real_models "
-            f"tests/python/integration/real_models/tide/` with the "
-            f"`real-models` extra installed."
+            f"rfdetr-segnano predictions cache missing at {path}. Fetch it "
+            f"with `just data-pull --only real-models` (needs HF_TOKEN and "
+            f"`just bootstrap` or the `real-models` extra)."
         )
     return path
 

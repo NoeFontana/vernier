@@ -181,9 +181,10 @@ for impl in ufcoco faster-coco-eval; do
 done
 
 # --- real predictions: the headline bbox / segm rows ------------------
-# These back README's bbox and segm rows. The caches are populated by
-# the TIDE harness (`real-models` extra) and keyed by pip version +
-# blob version; see docs/engineering/real-predictions-parity.md.
+# These back README's bbox and segm rows. Fetch the caches with
+# `just data-pull --only real-models`; they are keyed by the generating
+# rfdetr release + blob version, see
+# docs/engineering/real-predictions-parity.md.
 # Boundary is deliberately absent: one vernier pass over the segnano
 # masks costs ~470 s, so a release-mode cell is an overnight job.
 just bench-run --impl all --workload coco_val2017_rfdetr_nano_v1.6.5.post0 \

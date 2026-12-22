@@ -14,7 +14,8 @@
 # (TIDE and SOTA harnesses) — see the package README.
 # Available flags:
 #   --maskrcnn               download Mask R-CNN R50-FPN predictions
-#   --rfdetr {nano,segnano}  infer rf-detr predictions
+#   --rfdetr {nano,segnano}  infer rf-detr predictions (only with rfdetr ==
+#                            RFDETR_VERSION; else `just data-pull`)
 #   --detr                   infer DETR-R50 (bbox) predictions
 #   --mask2former-panoptic   infer Mask2Former Swin-T panoptic (COCO val2017)
 #   --mask2former-ade        infer Mask2Former Swin-T ADE-semantic (ADE20K val)

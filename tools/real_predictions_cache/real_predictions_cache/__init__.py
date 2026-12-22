@@ -58,9 +58,15 @@ MASKRCNN_URL: str | None = None
 MASKRCNN_SHA256: str | None = None
 
 # ---------------------------------------------------------------------------
-# rf-detr — pin matches the ``real-models`` extra in the root pyproject
+# rf-detr — names the release behind the published blobs, not the installed pin
 # ---------------------------------------------------------------------------
 
+#: The rfdetr release that generated the published prediction blobs
+#: (``tools/dev/bench-data.json``). It names cache files and bench
+#: workload ids, and is deliberately independent of the ``rfdetr`` pin in
+#: the root pyproject's ``real-models`` extra (ADR-0071): a miss under
+#: another installed release refuses to run inference. Bump it only when
+#: regenerating the blobs.
 RFDETR_VERSION = "1.6.5.post0"
 
 #: Content tag for the on-disk rf-detr cache shape. Embedding it in
@@ -482,6 +488,10 @@ _DETR_R50_POPULATOR_MODULE = "tests.python.integration.real_models.sota._populat
 def populate_rfdetr(model_name: RfdetrModelName) -> None:
     """Run rf-detr inference to populate the prediction cache.
 
+    A cache miss is refused unless the installed ``rfdetr`` is
+    :data:`RFDETR_VERSION`; fetch the published blobs with
+    ``just data-pull --only real-models`` instead.
+
     Shells into ``uv run --extra real-models python -m
     tests.python.integration.real_models.tide._populate_cache --model
     <model_name>`` so the heavy ``[real-models]`` extra (torch, rfdetr,
@@ -719,7 +729,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Run rf-detr inference to populate the cache. Requires the "
         "`real-models` extra (torch, rfdetr, supervision). Note: this "
-        "shells into the heavy extra; the bench env stays light.",
+        "shells into the heavy extra; the bench env stays light. A cache "
+        f"miss is refused unless the installed rfdetr is {RFDETR_VERSION}; "
+        "`just data-pull --only real-models` fetches the published blobs.",
     )
     parser.add_argument(
         "--detr",

@@ -9,8 +9,9 @@ Predictions come from four sources, all populating the same cache:
 - **rf-detr (Nano / SegNano)** — inferred locally by the TIDE
   validation harness (which depends on the heavy ``real-models`` extra:
   torch, rfdetr, supervision). The bench harness reads the same JSON
-  the TIDE conftest writes; running ``pytest -m real_models`` is
-  enough to populate the cache.
+  the TIDE conftest writes. The published blobs come from ``just
+  data-pull --only real-models``; a miss is regenerated only under the
+  rfdetr release named by ``RFDETR_VERSION``.
 - **Hugging Face SOTA (DETR-R50)** — inferred locally by the SOTA
   validation harness (``tests/python/integration/real_models/sota/``,
   same ``real-models`` extra: torch, transformers, huggingface_hub).
@@ -98,11 +99,10 @@ def rfdetr_dt_path(model_name: RfdetrModelName) -> Path:
     if not path.is_file():
         raise _missing(
             f"rf-detr ({model_name}) prediction cache missing at {path}. "
-            f"Populate it by running `pytest -m real_models "
-            f"tests/python/integration/real_models/tide/test_tide_real_models.py` "
-            f"with the `real-models` extra installed (rfdetr, torch, "
-            f"supervision; ~5 GB on first install). Once populated, the "
-            f"bench harness reads the JSON without any inference dep."
+            f"Inference can regenerate it only with rfdetr {RFDETR_VERSION} "
+            f"installed (`./tools/fetch-real-predictions.sh --rfdetr {model_name}`); "
+            f"another release means bumping RFDETR_VERSION. The bench harness "
+            f"reads the JSON without any inference dep."
         )
     return path
 

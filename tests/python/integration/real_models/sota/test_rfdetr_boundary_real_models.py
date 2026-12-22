@@ -4,8 +4,8 @@ Sibling to the three Mask2Former / DETR SOTA cells: real DT (the
 rfdetr-segnano cache the TIDE harness already populates), real GT
 (COCO val2017), bit-equality + float-tolerance parity claim. Unlike the
 other SOTA cells, this one does NOT run inference — the rfdetr cache
-is keyed on the pip-pinned ``RFDETR_VERSION`` and is the only one the
-TIDE side already populates as part of its own validation run. We
+is keyed on ``RFDETR_VERSION`` (the release behind the published blobs)
+and is shared with the TIDE validation run. We
 reuse the bytes-on-disk; boundary IoU is just a different metric over
 the same RLE masks.
 
