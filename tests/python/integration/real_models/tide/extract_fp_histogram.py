@@ -130,6 +130,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "rf-detr FP-IoU histogram extraction on COCO val2017 (ADR-0022).",
         kernel_help="vernier kernel to extract histograms from (default: all compatible)",
     )
+    from real_predictions_cache import RFDETR_VERSION
+
     args = parser.parse_args(argv)
     cells = resolve_cells(args.model, args.kernel)
     if not cells:
@@ -148,7 +150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     emit(
         {
-            "rfdetr_version": "1.6.5.post0",
+            "rfdetr_version": RFDETR_VERSION,
             "dataset": "coco-val2017",
             "schema_version": 1,
             "cells": results,

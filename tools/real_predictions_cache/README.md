@@ -34,10 +34,14 @@ It's a `[tool.uv.sources]` path dependency of `bench/pyproject.toml`.
 Common entry points:
 
 ```bash
+just data-pull --only real-models                     # fetch the published blobs (needs HF_TOKEN)
 ./tools/fetch-real-predictions.sh --maskrcnn          # download Mask R-CNN dump
 ./tools/fetch-real-predictions.sh --rfdetr nano       # run rfdetr inference (~30 min, real-models extra)
 ./tools/fetch-real-predictions.sh --rfdetr segnano    # run rfdetr-seg inference (~30 min, real-models extra)
 ```
+
+rf-detr inference runs on a cache miss only when the installed `rfdetr`
+is `RFDETR_VERSION`, the release behind the published blobs (ADR-0071).
 
 Bumping the Mask R-CNN URL / SHA256 is an ADR-level decision: the
 prediction blob is what the v1.0 perf snapshot quotes, so swapping it

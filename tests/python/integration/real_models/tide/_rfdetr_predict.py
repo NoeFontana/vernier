@@ -8,17 +8,12 @@ delegates here, the cache stores the COCO-shaped output, and the test
 code never touches rfdetr's native types.
 
 Cache discipline: predictions are keyed on ``(model_name,
-model_version, dataset_id)``. Re-running the harness with the same pin
-hits the cache and skips inference; bumping the rfdetr pin (an
-ADR-level operation per the vendoring policy) invalidates the cache by
-construction.
-
-Version pinning is the SHA-pinning analog for vendored pip packages:
-unlike the SOTA harness's Hugging Face cells (DETR-R50, Mask2Former
-panoptic/ADE) which embed a 40-hex hub commit in the cache filename,
-rfdetr ships as a pip package and ``RFDETR_VERSION`` (the package
-pin) plays the same role. The cache filename embeds the version
-string so any pip-side bump invalidates the cache by construction.
+RFDETR_VERSION, dataset_id)``. ``RFDETR_VERSION`` is the release that
+generated the published blobs, not whatever is installed (ADR-0071), so
+moving the ``rfdetr`` pin neither invalidates nor relabels them. A hit
+is served under any install; a miss runs inference only when the
+installed ``rfdetr`` is that release, and raises otherwise. Regenerating
+with another release means bumping the constant.
 
 Thread-pin caveat: this module calls
 :func:`_harness_common.pin_inference_threads` before the first
@@ -36,6 +31,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -62,7 +58,7 @@ if TYPE_CHECKING:
 ModelName = Literal["nano", "segnano"]
 
 # Both helpers below delegate to ``real_predictions_cache``, which is
-# the single owner of the rfdetr pin, the cache-blob version and the
+# the single owner of ``RFDETR_VERSION``, the cache-blob version and the
 # cache root. This module used to keep its own copy of all three and
 # rebuild the filename itself, justified by a comment about avoiding
 # the dep — stale since the package became a dev dependency that the
@@ -83,7 +79,7 @@ ModelName = Literal["nano", "segnano"]
 def cache_filename(model_name: ModelName) -> str:
     """Stable filename for cached predictions.
 
-    Versioned + dataset-tagged so a pin bump or dataset swap can't
+    Versioned + dataset-tagged so a regeneration or dataset swap can't
     silently reuse stale predictions, and blob-versioned so a
     harness-side change that affects on-disk bytes forces a
     re-populate rather than serving stale ones.
@@ -261,6 +257,31 @@ def _instantiate_model(model_name: ModelName) -> tuple[Any, bool]:
     return rfdetr.RFDETRSegNano(device=device), True
 
 
+def _installed_rfdetr_version() -> str | None:
+    try:
+        return version("rfdetr")
+    except PackageNotFoundError:
+        return None
+
+
+def _require_publishing_release(cache_path: Path) -> None:
+    """Refuse to write another release's output under ``RFDETR_VERSION``."""
+    from real_predictions_cache import RFDETR_VERSION
+
+    installed = _installed_rfdetr_version()
+    if installed == RFDETR_VERSION:
+        return
+    raise RuntimeError(
+        f"rf-detr prediction cache missing at {cache_path}. Not running inference: "
+        f"the installed rfdetr is {installed or 'absent'}, but this cache name means "
+        f"output of rfdetr {RFDETR_VERSION}, which generated the published blobs. "
+        f"Fetch them with `just data-pull --only real-models` (needs HF_TOKEN with "
+        f"access to the dataset pinned in tools/dev/bench-data.json). Regenerating "
+        f"with another release means bumping RFDETR_VERSION in "
+        f"tools/real_predictions_cache/real_predictions_cache/__init__.py."
+    )
+
+
 def predict_coco_val(
     *,
     model_name: ModelName,
@@ -274,8 +295,9 @@ def predict_coco_val(
 
     Owns the cache contract end-to-end: a hit on ``cache_path`` returns
     the bytes without instantiating a model (which would download
-    weights). On a miss, instantiates the model lazily, runs inference,
-    writes the cache, and returns the bytes. Either way the bytes are
+    weights). On a miss, raises ``RuntimeError`` unless the installed
+    ``rfdetr`` is ``RFDETR_VERSION``; otherwise instantiates the model
+    lazily, runs inference, writes the cache, and returns the bytes. Either way the bytes are
     in the same shape ``vernier.instance.error_decomposition`` consumes.
 
     ``threshold=0.05`` is deliberately permissive — TIDE rewards keeping
@@ -285,6 +307,8 @@ def predict_coco_val(
     """
     if cache_path.is_file():
         return cache_path.read_bytes()
+
+    _require_publishing_release(cache_path)
 
     from rfdetr.assets.coco_classes import COCO_CLASSES
 

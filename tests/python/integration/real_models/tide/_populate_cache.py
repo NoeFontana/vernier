@@ -5,6 +5,9 @@ The bench harness's ``coco_val2017_rfdetr_*`` workloads (under
 disk only — they have no torch / rfdetr / supervision dep. This script
 is the populator: it depends on the heavy ``[real-models]`` extra and
 is shelled into by ``tools/fetch-real-predictions.sh --rfdetr <model>``.
+A cache miss is refused unless the installed ``rfdetr`` is
+``RFDETR_VERSION``; ``just data-pull --only real-models`` fetches the
+published blobs.
 
 Inference is the cost driver (~30 minutes per SegNano on CPU); a cache
 hit is seconds. Same cache as the pytest-driven TIDE harness — running

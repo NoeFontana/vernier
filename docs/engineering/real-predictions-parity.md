@@ -89,9 +89,12 @@ Five Hugging Face cells pinned to revisions captured in
 - ViTPose-base-simple: `a93ac0c67e0b7e2c55287d21d4c460c8f3c54d45`
 - Deformable-DETR LVIS: `d7710a91d4e58c2fccd29f53e0ca350093b934f3`
 
-The boundary cell pins rfdetr by pip version
-(`RFDETR_VERSION = "1.6.5.post0"`) rather than hub commit — same
-ADR-level bump policy applies. The cache filename also embeds
+The boundary cell keys rfdetr by pip version
+(`RFDETR_VERSION = "1.6.5.post0"`, the release that generated the
+published blobs) rather than hub commit. It is independent of the
+installed `rfdetr` pin
+([ADR-0071](../adr/0071-rfdetr-cache-key-names-the-generating-release.md)).
+The cache filename also embeds
 `_RFDETR_CACHE_BLOB_VERSION = "v3"` so a harness-side change that
 affects on-disk bytes forces a re-populate rather than silently
 serving stale bytes. Two bumps so far: `v2` added
@@ -364,11 +367,12 @@ calibration smoke is free on a populated cache.
   populates (no new inference is run here; boundary IoU is just a
   different metric over the same masks). 5,000 images, 80
   categories.
-- **Pip-version pinning analog**: rfdetr ships as a pip package
-  rather than a Hugging Face hub model, so ``RFDETR_VERSION``
-  (the pinned pip version, currently ``1.6.5.post0``) plays the
-  same role as a hub commit SHA on the other cells. A pip-side
-  bump invalidates the cache by construction. The cache filename
+- **Pip-version analog**: rfdetr ships as a pip package rather than
+  a Hugging Face hub model, so ``RFDETR_VERSION`` (``1.6.5.post0``, the
+  release that generated the published blobs) takes the place of a hub
+  commit SHA. Fetch the blobs with ``just data-pull --only
+  real-models``; on a miss the harness refuses to run inference under
+  any other installed release. The cache filename
   also embeds ``_RFDETR_CACHE_BLOB_VERSION = "v3"`` so a harness-
   side change that affects on-disk bytes forces a re-populate
   instead of silently serving stale bytes.

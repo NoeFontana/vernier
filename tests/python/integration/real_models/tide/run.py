@@ -110,6 +110,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "rf-detr TIDE validation run on COCO val2017",
         kernel_help="vernier kernel to decompose against (default: all compatible)",
     )
+    from real_predictions_cache import RFDETR_VERSION
+
     args = parser.parse_args(argv)
     cells = resolve_cells(args.model, args.kernel)
     if not cells:
@@ -128,7 +130,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     emit(
         {
-            "rfdetr_version": "1.6.5.post0",
+            "rfdetr_version": RFDETR_VERSION,
             "dataset": "coco-val2017",
             "cells": results,
         },

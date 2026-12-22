@@ -16,9 +16,24 @@ machinery). Two complementary entry points share this directory:
 Why rf-detr: small enough to run on a laptop CPU, ships two
 flavors (`RFDETRNano` for bbox, `RFDETRSegNano` for instance
 segmentation) so the same package covers all three vernier kernels
-(boundary IoU is computed from segm masks). Pinned at
-`rfdetr==1.6.5.post0`; bumping is an ADR-level operation per
+(boundary IoU is computed from segm masks). The package is pinned
+exactly in the root `pyproject.toml` (`real-models` extra); refreshing
+that pin is an ADR-level operation per
 [`docs/engineering/vendoring.md`](../../../../docs/engineering/vendoring.md).
+
+The cached predictions are a separate matter: `RFDETR_VERSION` in
+`tools/real_predictions_cache/` names the release that generated the
+published blobs, which need not be the installed one
+([ADR-0071](../../../../docs/adr/0071-rfdetr-cache-key-names-the-generating-release.md)).
+Fetch them into the cache the harness reads:
+
+```bash
+just data-pull --only real-models   # needs HF_TOKEN and `just bootstrap` or the real-models extra
+```
+
+On a cache miss the harness runs inference only if the installed
+`rfdetr` is that release, and fails otherwise. Regenerating with another
+release means bumping `RFDETR_VERSION`.
 
 Why DETR-R50: a set-prediction transformer detector with a
 fundamentally different score distribution from rf-detr's
@@ -79,11 +94,11 @@ semantics:
 - All cells skip when `VERNIER_COCO_CACHE` doesn't point at a
   populated val2017 layout (GT JSON + `val2017/` images).
 
-First run does inference; subsequent runs read from the on-disk
-predictions cache (under `platformdirs.user_cache_dir("vernier") /
-"real-models"`). Bumping the `rfdetr` pin invalidates the rf-detr
-cache by construction (the version is in the cache filename); the
-DETR-R50 cache key embeds the full Hugging Face commit SHA (PR #265).
+Runs read from the on-disk predictions cache (under
+`platformdirs.user_cache_dir("vernier") / "real-models"`, or
+`$VERNIER_REAL_PREDICTIONS_CACHE`). The rf-detr filename embeds
+`RFDETR_VERSION`; the DETR-R50 cache key embeds the full Hugging Face
+commit SHA (PR #265).
 
 ## Running the report CLI
 
@@ -155,9 +170,10 @@ documented reason, that's a regression worth chasing.
   empty or partial. Re-run `./tools/fetch-coco-val.sh --with-images`;
   the integrity check (probe + count) auto-detects partial
   extractions and re-fetches.
-- **First run takes ~30 minutes** — that's inference. Subsequent
-  runs hit the on-disk predictions cache and complete in seconds
-  (TIDE is the only cost).
+- **`RuntimeError: rf-detr prediction cache missing`** — fetch the
+  published blobs with `just data-pull --only real-models`.
+- **A run takes ~30 minutes** — that's inference on a cache miss. Cache
+  hits complete in seconds (TIDE is the only cost).
 - **`rfdetr.RFDETRSegNano()` downloads model weights on first
   instantiation** — these go to HuggingFace's default cache
   (`~/.cache/huggingface/`), not the vernier-managed predictions

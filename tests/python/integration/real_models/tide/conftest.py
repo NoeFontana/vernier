@@ -6,8 +6,10 @@ on-disk cache and are dispatched through one fixture factory:
 
 - **rf-detr (Nano / SegNano)** — inferred locally by this directory's
   ``_rfdetr_predict`` module on the heavy ``real-models`` extra. The
-  cache key is ``(model_name, rfdetr_version, dataset_id)``; bumping
-  the rfdetr pin (an ADR-level operation) invalidates by construction.
+  cache key is ``(model_name, RFDETR_VERSION, dataset_id)``, naming the
+  release behind the published blobs (ADR-0071). Fetch those with
+  ``just data-pull --only real-models``; a miss under another installed
+  release raises.
 - **DETR-R50** — inferred locally by the sibling SOTA harness
   (``tests/python/integration/real_models/sota/``). The TIDE cells
   reuse the same cache via :func:`real_predictions_cache.detr_resnet50_cache_path`;
