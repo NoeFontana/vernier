@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -93,7 +93,7 @@ def scaling_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Three-point n_images ladder for vernier and pycocotools."""
     monkeypatch.setattr("bench.cli.BENCH_ROOT", tmp_path)
     results_root = tmp_path / "results"
-    now = datetime(2026, 5, 6, tzinfo=timezone.utc)
+    now = datetime(2026, 5, 6, tzinfo=UTC)
     for n in (1000, 10000, 50000):
         wid = f"synthetic_n{n}_c80_g10_d30_s0"
         _write_cell(results_root, workload_id=wid, impl="vernier", median_ns=n * 100, now=now)

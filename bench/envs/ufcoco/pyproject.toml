@@ -2,7 +2,7 @@
 name = "vernier-bench-env-ufcoco"
 version = "0.0.0"
 description = "uv env for the ultrafast-pycocotools runner subprocess (ADR-0017)"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT OR Apache-2.0" }
 
 # ultrafast-pycocotools ("ufcoco") is a Rust/PyO3 pycocotools-shaped

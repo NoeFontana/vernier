@@ -2,7 +2,7 @@
 name = "vernier-bench-env-panopticapi"
 version = "0.0.0"
 description = "uv env for the panopticapi + vernier_panoptic runner subprocesses (ADR-0033 / B1)"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT OR Apache-2.0" }
 
 # Two runners share this env: the panopticapi oracle (the strict-mode
@@ -22,8 +22,7 @@ dependencies = [
     "vernier-bench",
     "vernier-panoptic-val-cache",
     "panopticapi",
-    "Pillow==13.0.0; python_version >= '3.11'",
-    "Pillow==12.3.0; python_version < '3.11'",
+    "Pillow==13.0.0",
     "numpy>=2.0",
     "pydantic>=2.0",
 ]

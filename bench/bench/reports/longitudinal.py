@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import polars as pl
 
@@ -58,7 +58,7 @@ def filter_since(
     df: pl.DataFrame, *, since: timedelta, now: datetime | None = None
 ) -> pl.DataFrame:
     """Drop rows older than ``now - since``. ``now`` is parameterised for tests."""
-    cutoff = (now or datetime.now(tz=timezone.utc)).timestamp() - since.total_seconds()
+    cutoff = (now or datetime.now(tz=UTC)).timestamp() - since.total_seconds()
     return df.filter(pl.col("mtime") >= cutoff)
 
 
@@ -76,7 +76,7 @@ def build_series(df: pl.DataFrame) -> dict[SeriesKey, list[SeriesPoint]]:
         )
         rss = r.get("peak_rss_median_bytes")
         point = SeriesPoint(
-            timestamp=datetime.fromtimestamp(float(r["mtime"]), tz=timezone.utc),
+            timestamp=datetime.fromtimestamp(float(r["mtime"]), tz=UTC),
             git_sha=str(r["git_sha"]),
             median_ns=int(r["total_median_ns"]),
             iqr_ns=int(r["total_iqr_ns"]) if r["total_iqr_ns"] is not None else 0,

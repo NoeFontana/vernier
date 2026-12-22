@@ -2,7 +2,7 @@
 name = "vernier-bench"
 version = "0.0.0"
 description = "Local benchmarking harness for vernier (ADR-0017)"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT OR Apache-2.0" }
 # Harness orchestrator deps. The runner subprocesses live in
 # envs/<impl>/ with their own dep sets — the orchestrator does not
@@ -88,7 +88,7 @@ dev = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "N", "PT"]
@@ -107,7 +107,7 @@ venv = ".venv"
 extraPaths = ["../python"]
 # pythonVersion governs language-feature checks; the resolver follows the
 # venv's interpreter (3.14 today) for site-packages.
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 reportMissingImports = "error"
 reportMissingTypeStubs = "warning"
 

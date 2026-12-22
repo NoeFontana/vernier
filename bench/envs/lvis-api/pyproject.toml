@@ -2,7 +2,7 @@
 name = "vernier-bench-env-lvis-api"
 version = "0.0.0"
 description = "uv env for the lvis-api oracle runner subprocess (ADR-0026 / ADR-0033)"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT OR Apache-2.0" }
 
 # Hosts the lvis-api oracle runner. ``vernier_lvis`` (the candidate)
