@@ -60,7 +60,8 @@ parity is keyed to `bowenc0221/boundary-iou-api` at `37d25586`
 
 The pinned constants live in
 [`crates/vernier-panoptic/src/parity.rs`](../../../../crates/vernier-panoptic/src/parity.rs)
-as `ORACLE_COMMIT_SHA` and `ORACLE_PILLOW_PIN`. A unit test in that
+as `ORACLE_COMMIT_SHA`, `ORACLE_PILLOW_PIN` and `ORACLE_PILLOW_PIN_PY310`.
+A unit test in that
 module asserts the SHA recorded here matches the constant — drift
 between the two is a build failure.
 
@@ -145,15 +146,16 @@ The oracle therefore requires `Pillow` at test time. Pinned in
 `pyproject.toml` under `[dependency-groups].dev`:
 
 ```
-Pillow==12.2.0
+Pillow==13.0.0   # Python >= 3.11
+Pillow==12.3.0   # Python 3.10 (Pillow 13 does not support it; ADR-0072)
 ```
 
 Pillow's PNG decode path has been API-stable since Pillow 5.x, so the
 pin is conservative against the test surface — the risk is
 Pillow-side build/wheel breakage on a future Python release, not
-behavior drift. `ORACLE_PILLOW_PIN` in `parity.rs` mirrors this
-string for the Rust side. If the pin changes, both must change
-atomically.
+behavior drift. `ORACLE_PILLOW_PIN` and `ORACLE_PILLOW_PIN_PY310` in
+`parity.rs` mirror these strings for the Rust side. If a pin changes,
+both sides must change atomically.
 
 ## Fork plan
 
